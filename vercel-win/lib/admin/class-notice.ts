@@ -10,7 +10,8 @@ const FOOTER_TEXT = '此封信件為系統自動發送，請勿直接回覆。�
 
 const NOTICE_TEXT = `{{name}}，你好：
 
-我是 WIN 課程團隊。明天（11/30 星期一）的線上課堂就要開始了，先把上課資訊寄給你。
+這邊是 WIN 課程團隊，
+明天（11/30 星期一）的線上課堂就要開始了！下方是課程連結和注意事項，有任何問題可以到官方帳號私訊，我們課堂上見！
 
 上課時間：2026 年 11 月 30 日（一）12:00–13:30（台灣時間）
 課程：E2E講師班-讓專業變成企業【線上課】
@@ -25,15 +26,14 @@ https://us06web.zoom.us/j/82330529846?pwd=XBTkPcIKaPaQYwUFvYb6pSzalC2QZv.1
 若進不去，或當天臨時有事，請來信，或透過 LINE 官方帳號與我們聯繫：
 ${LINE_URL}
 
-明天課堂見。
-
 WIN 課程團隊
 
 ${FOOTER_TEXT}：${LINE_URL}`;
 
 const NOTICE_HTML = `<div lang="zh-Hant" style="font-family:Arial,sans-serif;line-height:1.8;max-width:600px;margin:auto;padding:28px;color:#17243a">
 <p>{{name}}，你好：</p>
-<p>我是 WIN 課程團隊。明天（11/30 星期一）的線上課堂就要開始了，先把上課資訊寄給你。</p>
+<p>這邊是 WIN 課程團隊，<br>
+明天（11/30 星期一）的線上課堂就要開始了！下方是課程連結和注意事項，有任何問題可以到官方帳號私訊，我們課堂上見！</p>
 <p>
 上課時間：2026 年 11 月 30 日（一）12:00–13:30（台灣時間）<br>
 課程：E2E講師班-讓專業變成企業【線上課】
@@ -45,7 +45,6 @@ Zoom 連結：<br>
 <p>會議 ID：823 3052 9846</p>
 <p>請提早約 10 分鐘進場，測試聲音與畫面。建議用電腦上課；進房時，顯示名稱請用報名時填的姓名，方便我們核對。</p>
 <p>若進不去，或當天臨時有事，請來信，或透過 <a href="${LINE_URL}" style="color:#17243a;font-weight:inherit;text-decoration:underline">LINE 官方帳號</a> 與我們聯繫。</p>
-<p>明天課堂見。</p>
 <p>WIN 課程團隊</p>
 <p style="margin-top:24px;padding-top:16px;border-top:1px solid #e3e7ee;font-size:14px;color:#5b6577">${FOOTER_TEXT.replace('LINE 官方帳號', `<a href="${LINE_URL}" style="color:#17243a;font-weight:inherit;text-decoration:underline">LINE 官方帳號</a>`)}</p>
 </div>`;
