@@ -13,7 +13,7 @@ export const COURSE_SESSIONS = [
  {code:'實體課（台北場），2026 年 12 月 23 日（三）13:00–16:00（台灣時間）',format:'inperson',iso:'2026-12-23',date:'12 月 23 日（三）',time:'13:00–16:00'},
 ] as const;
 /** Already-created orders may still display. Not open for new signups. */
-const LEGACY_SESSION_LABELS: Record<string, string> = {
+export const LEGACY_SESSION_LABELS: Record<string, string> = {
  '2026-11-15':'線上課（直播），2026 年 11 月 15 日（日）20:00–21:30（台灣時間）',
  '2026-11-18':'線上課（直播），2026 年 11 月 18 日（三）12:00–13:30（台灣時間）',
  '2026-11-21':'線上課（直播），2026 年 11 月 21 日（六）20:00–21:30（台灣時間）',

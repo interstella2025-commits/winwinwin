@@ -47,6 +47,7 @@ export default function DashboardView({ report }: { report: DashboardReport }) {
           <p className="admin-eyebrow">講師班</p>
           <h1>流量與訪客旅程</h1>
           <p>先看整體趨勢，再查看報名與付款結果。</p>
+          <p><a className="analytics-ad-link" href="/admin/notices">前往上課通知</a></p>
           <p className="analytics-period-caption">統計期間：{report.periodCaption}（台北時間）</p>
         </div>
         <nav className="analytics-range" aria-label="統計區間">
