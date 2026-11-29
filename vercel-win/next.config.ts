@@ -10,6 +10,8 @@ const config: NextConfig = {
       { source: "/admin", headers: noindex },
       { source: "/admin/:path*", headers: noindex },
       { source: "/api/admin/:path*", headers: noindex },
+      { source: "/api/cron/:path*", headers: noindex },
+      { source: "/api/resend/:path*", headers: noindex },
     ];
   },
 };

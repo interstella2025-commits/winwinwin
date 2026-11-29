@@ -1,19 +1,18 @@
 import { NextResponse } from 'next/server';
 import { isRequestAdmin } from '../../../../lib/admin/auth';
-import {
-  ensureNoticeTable,
-  isNovember30Online,
-  listSessionRecipients,
-  recordNoticeSend,
-  sendClassNotice,
-  type NoticeMode,
-} from '../../../../lib/admin/class-notice';
+import { appendNoticeDraft, countPending, sendNotice, validateDraft } from '../../../../lib/admin/class-notice';
+import { findNoticeSession, rosterSendBlockedReason, type NoticeType } from '../../../../lib/admin/notice-sessions';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
+}
+
+function noticeType(value: unknown): NoticeType | null {
+  return value === 'class' || value === 'reminder' ? value : null;
 }
 
 export async function POST(request: Request) {
@@ -25,64 +24,58 @@ export async function POST(request: Request) {
   } catch {
     return json({ error: '請提供 JSON。' }, 400);
   }
-
-  const sessionCode = typeof body.sessionCode === 'string' ? body.sessionCode.trim() : '';
-  const mode = body.mode === 'send' || body.mode === 'test' ? body.mode as NoticeMode : '';
-  const dryRun = body.dryRun !== false;
-  const testEmail = typeof body.testEmail === 'string' ? body.testEmail.trim() : '';
-  const testName = typeof body.testName === 'string' && body.testName.trim() ? body.testName.trim() : '測試';
-
-  if (!sessionCode) return json({ error: '請提供 sessionCode。' }, 400);
+  const session = findNoticeSession(typeof body.sessionCode === 'string' ? body.sessionCode : '');
+  const type = noticeType(body.noticeType);
+  const mode = body.mode === 'test' || body.mode === 'send' ? body.mode : null;
+  const subject = typeof body.subject === 'string' ? body.subject : '';
+  const text = typeof body.body === 'string' ? body.body : '';
+  const joinTarget = typeof body.joinTarget === 'string' ? body.joinTarget : '';
+  if (!session) return json({ error: '請選擇場次。' }, 400);
+  if (!type) return json({ error: '請選擇通知類型。' }, 400);
   if (!mode) return json({ error: 'mode 需為 test 或 send。' }, 400);
-  if (!isNovember30Online(sessionCode)) return json({ error: '目前只支援 11/30 線上課通知。' }, 400);
-  if (mode === 'test' && !testEmail) return json({ error: '測試寄送請提供 testEmail。' }, 400);
+  const draft = validateDraft({ subject, body: text });
+  if ('error' in draft) return json({ error: draft.error }, 400);
 
   try {
-    await ensureNoticeTable();
-    const recipients = mode === 'test'
-      ? [{ name: testName, email: testEmail }]
-      : await listSessionRecipients(sessionCode);
-    const pending = recipients.filter(row => !row.skipped);
-    const skipped = recipients.filter(row => row.skipped);
-
-    if (dryRun) {
-      return json({
-        ok: true,
-        dryRun: true,
-        mode,
-        sessionCode,
-        recipientCount: pending.length,
-        skippedCount: skipped.length,
-        recipients: pending,
-        skipped,
+    if (mode === 'send' && body.confirm !== true) {
+      const counts = await countPending(session, type);
+      return json({ ok: true, dryRun: true, noticeType: type, ...counts });
+    }
+    if (mode === 'send') {
+      const blocked = rosterSendBlockedReason();
+      if (blocked) return json({ error: blocked }, 403);
+      if (!process.env.RESEND_API_KEY) return json({ error: '尚未設定寄信。' }, 503);
+      if (!joinTarget.trim()) return json({ error: '請先填寫連結或地點。' }, 400);
+      await appendNoticeDraft({
+        session,
+        type,
+        subject,
+        body: text,
+        joinTarget,
+        autoSend: typeof body.autoSend === 'boolean' ? body.autoSend : undefined,
       });
     }
-
-    const sent: { name: string; email: string; resendId: string | null }[] = [];
-    const errors: { name: string; email: string; error: string }[] = [];
-    for (const person of pending) {
-      try {
-        const resendId = await sendClassNotice(person, mode);
-        await recordNoticeSend({ email: person.email, name: person.name, mode, resendId });
-        sent.push({ name: person.name, email: person.email, resendId });
-      } catch {
-        errors.push({ name: person.name, email: person.email, error: '寄送失敗' });
-      }
-    }
-
-    return json({
-      ok: errors.length === 0,
-      dryRun: false,
+    const result = await sendNotice({
+      session,
+      type,
       mode,
-      sessionCode,
-      recipientCount: pending.length,
-      sentCount: sent.length,
-      skippedCount: skipped.length,
-      sent,
-      skipped,
-      errors,
+      subject,
+      body: text,
+      joinTarget,
+      testEmail: typeof body.testEmail === 'string' ? body.testEmail : '',
+      testName: typeof body.testName === 'string' ? body.testName : '',
+    });
+    if (!('sentCount' in result)) return json({ error: result.error }, result.status);
+    return json({
+      ok: result.ok,
+      dryRun: false,
+      noticeType: type,
+      sentCount: result.sentCount,
+      skippedCount: result.skippedCount,
+      errorCount: result.errorCount,
+      errors: result.errors,
     });
   } catch {
-    return json({ error: '暫時無法處理上課通知。' }, 503);
+    return json({ error: '暫時無法寄出通知。' }, 503);
   }
 }

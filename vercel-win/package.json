@@ -7,13 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "tsc --noEmit",
-    "test": "node checks/payment.test.cjs && node checks/admin.test.cjs"
+    "test": "node checks/payment.test.cjs && node checks/admin.test.cjs && node checks/class-notice.test.cjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
     "next": "16.4.2",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "svix": "^1.99.1"
   },
   "devDependencies": {
     "@types/node": "22.19.19",

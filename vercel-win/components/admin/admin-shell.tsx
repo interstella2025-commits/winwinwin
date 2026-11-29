@@ -1,6 +1,6 @@
 export default function AdminShell({ children, current, project = 'lecturer' }: {
   children: React.ReactNode;
-  current: 'traffic' | 'tests';
+  current: 'traffic' | 'tests' | 'notices';
   project?: 'lecturer' | 'us3';
 }) {
   return (
@@ -24,6 +24,7 @@ export default function AdminShell({ children, current, project = 'lecturer' }: 
           ) : (
             <>
               <a className={current === 'traffic' ? 'active' : ''} href="/admin/dashboard" aria-current={current === 'traffic' ? 'page' : undefined}>流量</a>
+              <a className={current === 'notices' ? 'active' : ''} href="/admin/notices" aria-current={current === 'notices' ? 'page' : undefined}>通知</a>
               {current === 'tests' ? <a className="active" href="/admin/test-registrations" aria-current="page">測試資料</a> : null}
             </>
           )}
