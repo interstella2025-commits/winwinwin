@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { escape } from '../payuni/core';
 import { db, EMAIL_FROM } from '../payuni/server';
+import { deliveryHookStatus } from './resend-webhook';
 import {
   NOTICE_TYPES,
   applyNoticeTemplate,
@@ -16,6 +17,7 @@ import {
   preferredSession,
   rosterSendBlockedReason,
   summarizeSession,
+  type DeliveryHookStatus,
   type NoticeBoard,
   type NoticeDraft,
   type NoticeRecipientView,
@@ -193,9 +195,18 @@ function sessionView(session: NoticeSession, rows: ConfigRow[]): NonNullable<Not
   };
 }
 
+const EMPTY_HOOK: DeliveryHookStatus = {
+  state: 'off',
+  webhookId: null,
+  createdAt: null,
+  endpoint: 'https://2027course.win-lin.com/api/resend/webhook',
+  permissionDenied: false,
+};
+
 function flags() {
   return {
-    webhookEnabled: Boolean(process.env.RESEND_WEBHOOK_SECRET),
+    webhookEnabled: false,
+    deliveryHook: EMPTY_HOOK,
     mailConfigured: Boolean(process.env.RESEND_API_KEY),
     rosterSendEnabled: !rosterSendBlockedReason(),
   };
@@ -377,9 +388,12 @@ export async function loadNoticeBoard(sessionCode?: string): Promise<NoticeBoard
       [session.key],
     ) as ConfigRow[];
     const recipients = await listNoticeRecipients(session);
+    const deliveryHook = await deliveryHookStatus();
     return {
       fixture: false,
       ...flags(),
+      webhookEnabled: deliveryHook.state === 'on',
+      deliveryHook,
       sessions: sessions.map(summarizeSession),
       session: sessionView(session, configs),
       recipients,

@@ -11,6 +11,7 @@ const sqlite = new DatabaseSync(':memory:');
 sqlite.exec(fs.readFileSync(path.join(root, 'db/migrations/0001_init.sql'), 'utf8'));
 sqlite.exec(fs.readFileSync(path.join(root, 'db/migrations/0003_online_signups.sql'), 'utf8'));
 sqlite.exec(fs.readFileSync(path.join(root, 'db/migrations/0005_class_notices.sql'), 'utf8'));
+sqlite.exec(fs.readFileSync(path.join(root, 'db/migrations/0006_resend_webhook.sql'), 'utf8'));
 sqlite.exec(`CREATE TABLE IF NOT EXISTS class_notice_sends (
   id TEXT PRIMARY KEY,
   session_key TEXT NOT NULL,
@@ -78,7 +79,7 @@ async function test(name, fn) {
   console.log('PASS', name);
 }
 function reset() {
-  for (const table of ['email_events', 'class_notice_dispatches', 'class_notice_configs', 'class_notice_sends', 'online_signups', 'payment_orders', 'applications']) {
+  for (const table of ['resend_webhook_settings', 'email_events', 'class_notice_dispatches', 'class_notice_configs', 'class_notice_sends', 'online_signups', 'payment_orders', 'applications']) {
     sqlite.exec(`DELETE FROM ${table}`);
   }
   calls = [];
@@ -396,6 +397,115 @@ function adminPost(url, body) {
     assert.equal(roster[0].confirmation, 'delivered');
     const orders = sqlite.prepare('SELECT COUNT(*) AS count FROM payment_orders').get();
     assert.equal(Number(orders.count), 0);
+  });
+
+  await test('migration only adds the webhook settings table', () => {
+    const sql = fs.readFileSync(path.join(root, 'db/migrations/0006_resend_webhook.sql'), 'utf8');
+    assert.equal(/\b(ALTER|DROP|DELETE|UPDATE|TRUNCATE)\b/i.test(sql), false);
+    for (const name of ['applications', 'payment_orders', 'online_signups', 'class_notice_sends', 'class_notice_configs']) assert.equal(sql.includes(name), false);
+    assert.match(sql, /CREATE TABLE IF NOT EXISTS resend_webhook_settings/);
+  });
+
+  await test('admin webhook registration stores the secret, stays idempotent, and never returns it', async () => {
+    reset();
+    const previousSecret = process.env.RESEND_WEBHOOK_SECRET;
+    delete process.env.RESEND_WEBHOOK_SECRET;
+    const hookApi = load('app/api/admin/resend-webhook/route.ts');
+    const hookLib = load('lib/admin/resend-webhook.ts');
+    const endpoint = hookLib.RESEND_WEBHOOK_ENDPOINT;
+    const storedSecret = `whsec_${Buffer.from('stored-hook-secret').toString('base64')}`;
+    let hooks = [];
+    const http = [];
+    global.fetch = async (url, options = {}) => {
+      const target = String(url);
+      const method = options.method || 'GET';
+      const body = options.body ? JSON.parse(options.body) : null;
+      http.push({ target, method, body });
+      if (target === 'https://api.resend.com/webhooks' && method === 'GET') {
+        return new Response(JSON.stringify({ data: hooks.map(({ id, endpoint: hookEndpoint, created_at }) => ({ id, endpoint: hookEndpoint, created_at, signing_secret: 'must-not-leak' })) }), { status: 200 });
+      }
+      if (target === 'https://api.resend.com/webhooks' && method === 'POST') {
+        if (body.events.includes('email.opened')) return new Response(JSON.stringify({ message: 'unsupported email.opened' }), { status: 422 });
+        const created = { id: '4dd369bc-aa82-4ff3-97de-514ae3000ee0', endpoint, created_at: '2026-11-29T12:00:00.000Z', signing_secret: storedSecret };
+        hooks.push(created);
+        return new Response(JSON.stringify(created), { status: 200 });
+      }
+      if (method === 'DELETE' && target.startsWith('https://api.resend.com/webhooks/')) {
+        const id = target.split('/').pop();
+        hooks = hooks.filter(item => item.id !== id);
+        return new Response('', { status: 200 });
+      }
+      throw new Error(`unexpected ${method} ${target}`);
+    };
+    const created = await hookApi.POST(adminPost('http://localhost/api/admin/resend-webhook', { confirm: false }));
+    const createdText = await created.text();
+    assert.equal(created.status, 200);
+    assert.equal(createdText.includes(storedSecret), false);
+    assert.equal(createdText.includes('signing_secret'), false);
+    assert.equal(createdText.includes('must-not-leak'), false);
+    const createdBody = JSON.parse(createdText);
+    assert.equal(createdBody.deliveryHook.state, 'on');
+    assert.equal(createdBody.deliveryHook.webhookId, '4dd369bc-aa82-4ff3-97de-514ae3000ee0');
+    assert.equal(http.filter(item => item.method === 'POST').length, 2);
+    assert.equal(http.filter(item => item.method === 'POST').at(-1).body.events.includes('email.opened'), false);
+    assert.equal(http.at(-1).body.events.includes('email.bounced'), true);
+    const saved = sqlite.prepare('SELECT signing_secret, webhook_id FROM resend_webhook_settings').get();
+    assert.equal(saved.signing_secret, storedSecret);
+    const postsBefore = http.filter(item => item.method === 'POST').length;
+    const repeat = await hookApi.POST(adminPost('http://localhost/api/admin/resend-webhook', { confirm: false }));
+    assert.equal((await repeat.json()).deliveryHook.state, 'on');
+    assert.equal(http.filter(item => item.method === 'POST').length, postsBefore);
+    sqlite.exec('DELETE FROM resend_webhook_settings');
+    hooks.push({ id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', endpoint: 'https://example.com/other', created_at: '2026-11-01T00:00:00.000Z' });
+    const pending = await hookApi.POST(adminPost('http://localhost/api/admin/resend-webhook', { confirm: false }));
+    const pendingBody = await pending.json();
+    assert.equal(pendingBody.needsConfirm, true);
+    assert.equal(pendingBody.deliveryHook.state, 'missing-secret');
+    assert.equal(http.filter(item => item.method === 'DELETE').length, 0);
+    const rebuilt = await hookApi.POST(adminPost('http://localhost/api/admin/resend-webhook', { confirm: true }));
+    const rebuiltText = await rebuilt.text();
+    assert.equal(rebuilt.status, 200);
+    assert.equal(rebuiltText.includes(storedSecret), false);
+    assert.deepEqual(http.filter(item => item.method === 'DELETE').map(item => item.target), ['https://api.resend.com/webhooks/4dd369bc-aa82-4ff3-97de-514ae3000ee0']);
+    assert.equal(hooks.some(item => item.id === 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'), true);
+    delete process.env.RESEND_WEBHOOK_SECRET;
+    const payload = JSON.stringify({ type: 'email.delivered', created_at: '2026-11-29T12:00:00.000Z', data: { email_id: '4dd369bc-aa82-4ff3-97de-514ae3000ee1', to: ['person@example.com'] } });
+    const timestamp = new Date();
+    const signature = new Webhook(storedSecret).sign('msg_db_secret', timestamp, payload);
+    const accepted = await webhookRoute.POST(new Request('http://localhost/api/resend/webhook', {
+      method: 'POST',
+      headers: {
+        'svix-id': 'msg_db_secret',
+        'svix-timestamp': String(Math.floor(timestamp.getTime() / 1000)),
+        'svix-signature': signature,
+      },
+      body: payload,
+    }));
+    assert.equal(accepted.status, 200);
+    process.env.RESEND_WEBHOOK_SECRET = webhookSecret;
+    const envWins = await webhookRoute.POST(new Request('http://localhost/api/resend/webhook', {
+      method: 'POST',
+      headers: {
+        'svix-id': 'msg_db_secret_2',
+        'svix-timestamp': String(Math.floor(timestamp.getTime() / 1000)),
+        'svix-signature': signature,
+      },
+      body: payload,
+    }));
+    assert.equal(envWins.status, 400);
+  });
+
+  await test('a sending-only Resend key is explained in Chinese and does not crash', async () => {
+    const hookApi = load('app/api/admin/resend-webhook/route.ts');
+    const hookLib = load('lib/admin/resend-webhook.ts');
+    global.fetch = async () => new Response(JSON.stringify({ message: 'restricted_api_key', signing_secret: 'whsec_should_not_surface' }), { status: 403 });
+    const denied = await hookApi.POST(adminPost('http://localhost/api/admin/resend-webhook', {}));
+    const text = await denied.text();
+    assert.equal(denied.status, 403);
+    assert.equal(JSON.parse(text).error, hookLib.WEBHOOK_PERMISSION_MESSAGE);
+    assert.equal(text.includes('whsec_should_not_surface'), false);
+    const anonymous = await hookApi.POST(new Request('http://localhost/api/admin/resend-webhook', { method: 'POST', body: '{}' }));
+    assert.equal(anonymous.status, 401);
   });
 
   console.log(`class notice ${passes} passed`);

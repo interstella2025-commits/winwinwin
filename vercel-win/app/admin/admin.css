@@ -1253,6 +1253,8 @@ html:has(.admin-login-page) body { background: #f4f1ec; color: #24211f; }
 
 .notice-page .admin-setup-banner + .admin-setup-banner,
 .notice-page .admin-alert { margin-top: 12px; }
+.notice-hook { display: grid; gap: 8px; }
+.notice-hook p { margin: 0; line-height: 1.6; }
 .notice-fields { display: grid; gap: 12px; margin-bottom: 18px; }
 .notice-session-label,
 .notice-hint,

@@ -39,20 +39,24 @@ export default function NoticesView({ initial }: { initial: NoticeBoard }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [dialog, setDialog] = useState<{ count: number; skipped: number } | null>(null);
+  const [hookDialog, setHookDialog] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const session = board.session;
   const draft = drafts[type];
 
   useEffect(() => {
-    if (!dialog) return;
+    if (!dialog && !hookDialog) return;
     cancelRef.current?.focus();
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setDialog(null);
+      if (event.key === 'Escape') {
+        setDialog(null);
+        setHookDialog(false);
+      }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dialog]);
+  }, [dialog, hookDialog]);
 
   function updateDraft(patch: Partial<NoticeDraft>) {
     setDrafts(current => ({ ...current, [type]: { ...current[type], ...patch } }));
@@ -194,6 +198,48 @@ export default function NoticesView({ initial }: { initial: NoticeBoard }) {
     }
   }
 
+  function formatTaipei(iso: string | null) {
+    if (!iso) return '';
+    const time = Date.parse(iso);
+    if (Number.isNaN(time)) return '';
+    return new Intl.DateTimeFormat('zh-TW', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(time);
+  }
+
+  async function enableHook(confirm = false) {
+    setBusy(confirm ? 'hook-recreate' : 'hook');
+    setError('');
+    setMessage('');
+    try {
+      const { response, body } = await readJson(await fetch('/api/admin/resend-webhook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm }),
+      }));
+      const hook = body.deliveryHook as NoticeBoard['deliveryHook'] | undefined;
+      if (body.needsConfirm) {
+        if (hook) setBoard(current => ({ ...current, deliveryHook: hook, webhookEnabled: hook.state === 'on' }));
+        setHookDialog(true);
+        return;
+      }
+      if (!response.ok || body.ok === false) throw new Error(typeof body.error === 'string' ? body.error : '無法啟用即時寄送狀態');
+      if (hook) setBoard(current => ({ ...current, deliveryHook: hook, webhookEnabled: hook.state === 'on' }));
+      setHookDialog(false);
+      setMessage(hook?.state === 'on' ? '即時寄送狀態已啟用。簽章密鑰只留在伺服器。' : '已更新即時寄送狀態。');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '無法啟用即時寄送狀態');
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function refreshStatus() {
     if (!session) return;
     setBusy('refresh');
@@ -230,12 +276,38 @@ export default function NoticesView({ initial }: { initial: NoticeBoard }) {
       </header>
 
       {board.fixture ? <p className="admin-setup-banner"><span>本機預覽</span>這是假資料，不是正式報名名單，也不會寄信。</p> : null}
-      {!board.webhookEnabled ? <p className="admin-setup-banner"><span>尚未接上</span>還沒設定 RESEND_WEBHOOK_SECRET，退信和送達不會自動寫入。可以按「重新整理狀態」用已知的信件編號查詢。</p> : null}
       {!board.mailConfigured ? <p className="admin-setup-banner"><span>尚未接上</span>還沒設定 RESEND_API_KEY，目前不能寄信，也不能手動查詢狀態。</p> : null}
       {!board.rosterSendEnabled ? <p className="admin-setup-banner"><span>預覽環境</span>這裡不會寄給學員。請到正式站操作。</p> : null}
       {board.error ? <p className="admin-alert error" role="alert">{board.error}</p> : null}
       {error ? <p className="admin-alert error" role="alert">{error}</p> : null}
       {message ? <p className="admin-setup-banner" role="status">{message}</p> : null}
+
+      <section className="admin-panel notice-hook" aria-labelledby="hook-title">
+        <div className="admin-section-heading">
+          <div>
+            <h2 id="hook-title">即時寄送狀態</h2>
+            <p>用現有的寄信金鑰向 Resend 登記回報網址。簽章密鑰不會顯示在畫面上。</p>
+          </div>
+        </div>
+        <p>狀態：<strong>{board.deliveryHook.state === 'on' ? '已啟用' : '未啟用'}</strong></p>
+        {board.deliveryHook.webhookId ? <p>回報編號：{board.deliveryHook.webhookId}</p> : null}
+        {board.deliveryHook.createdAt ? <p>建立時間：{formatTaipei(board.deliveryHook.createdAt)}（台北時間）</p> : null}
+        <p className="notice-hint">回報網址：{board.deliveryHook.endpoint}</p>
+        {board.deliveryHook.permissionDenied ? <p className="admin-alert error" role="alert">目前的寄信金鑰沒有建立回報網址的權限，按『重新整理狀態』仍可查詢</p> : null}
+        {board.deliveryHook.state === 'missing-secret' ? <p>Resend 已有這個回報網址，但網站沒有簽章密鑰。重新建立會先刪除這個網址，再登記一次。</p> : null}
+        {board.deliveryHook.state === 'off' && !board.deliveryHook.permissionDenied ? (
+          <div className="notice-actions">
+            <button type="button" className="admin-primary-button compact" onClick={() => enableHook(false)} disabled={Boolean(busy) || !board.mailConfigured}>
+              {busy === 'hook' ? '登記中' : '啟用即時寄送狀態'}
+            </button>
+          </div>
+        ) : null}
+        {board.deliveryHook.state === 'missing-secret' && !board.deliveryHook.permissionDenied ? (
+          <div className="notice-actions">
+            <button type="button" className="admin-secondary-button" onClick={() => setHookDialog(true)} disabled={Boolean(busy) || !board.mailConfigured}>重新建立回報網址</button>
+          </div>
+        ) : null}
+      </section>
 
       <section className="admin-panel">
         <div className="admin-section-heading">
@@ -359,6 +431,21 @@ export default function NoticesView({ initial }: { initial: NoticeBoard }) {
           </table>
         </div>
       </section>
+
+      {hookDialog ? (
+        <div className="notice-modal" onClick={() => setHookDialog(false)}>
+          <div className="notice-dialog" role="dialog" aria-modal="true" aria-labelledby="hook-confirm-title" onClick={event => event.stopPropagation()}>
+            <h2 id="hook-confirm-title">重新建立回報網址</h2>
+            <p>只會刪除網址完全相同的那一筆：{board.deliveryHook.endpoint}。其他回報網址不會動。</p>
+            <div className="notice-actions">
+              <button ref={cancelRef} type="button" className="admin-secondary-button" onClick={() => setHookDialog(false)}>取消</button>
+              <button type="button" className="admin-primary-button compact" onClick={() => enableHook(true)} disabled={busy === 'hook-recreate'}>
+                {busy === 'hook-recreate' ? '重建中' : '確認重建'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {dialog ? (
         <div className="notice-modal" onClick={() => setDialog(null)}>

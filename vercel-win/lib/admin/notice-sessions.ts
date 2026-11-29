@@ -56,9 +56,20 @@ export type NoticeRecipientView = {
   pending: Record<NoticeType, boolean>;
 };
 
+export type DeliveryHookState = 'off' | 'on' | 'missing-secret';
+
+export type DeliveryHookStatus = {
+  state: DeliveryHookState;
+  webhookId: string | null;
+  createdAt: string | null;
+  endpoint: string;
+  permissionDenied: boolean;
+};
+
 export type NoticeBoard = {
   fixture: boolean;
   webhookEnabled: boolean;
+  deliveryHook: DeliveryHookStatus;
   mailConfigured: boolean;
   rosterSendEnabled: boolean;
   error?: string;

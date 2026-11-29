@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   if (length > 1_000_000) return json({ error: '內容過大。' }, 413);
   const payload = await request.text();
   if (payload.length > 1_000_000) return json({ error: '內容過大。' }, 413);
-  const verified = verifyResendWebhook(payload, {
+  const verified = await verifyResendWebhook(payload, {
     id: request.headers.get('svix-id') || '',
     timestamp: request.headers.get('svix-timestamp') || '',
     signature: request.headers.get('svix-signature') || '',
