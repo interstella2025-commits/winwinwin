@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>《一核心三提案的 AI 指令包》｜WIN講師班 前導課見面禮</title>
+<meta name="description" content="11 個指令，用 AI 寫出銷售提案、募資提案、招商提案。一鍵複製，直接貼進 ChatGPT／Claude 就能用。">
+<style>
+  :root{
+    --navy:#13203f; --navy-2:#1c2c55; --blue:#2f6be0; --blue-soft:#e8effc;
+    --ink:#1b2233; --muted:#5d6678; --line:#e3e7ef; --bg:#f6f8fb; --card:#fff;
+    --mark:#fff3c4; --ok:#1f9d62;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:16px}
+  body{margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+       color:var(--ink); background:var(--bg); line-height:1.7; -webkit-text-size-adjust:100%}
+  a{color:var(--blue)}
+  .wrap{max-width:820px; margin:0 auto; padding:0 18px}
+
+  header.hero{background:var(--navy); color:#fff; padding:44px 0 36px}
+  .eyebrow{font-size:13px; letter-spacing:.08em; color:#9db8f5; margin:0 0 10px}
+  .hero h1{font-family:"Songti TC","Noto Serif TC",serif; font-size:clamp(26px,6vw,38px); line-height:1.3; margin:0 0 12px}
+  .hero p{margin:0; color:#d6def0; font-size:15px}
+
+
+  section{padding:28px 0 4px}
+  h2{font-size:21px; margin:0 0 6px}
+  .sub{color:var(--muted); margin:0 0 16px; font-size:15px}
+
+  .howto{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px}
+  .howto ol{margin:0; padding-left:22px}
+  .howto li{margin:6px 0}
+  .howto b{color:var(--navy)}
+  table.map{width:100%; border-collapse:collapse; margin-top:14px; font-size:14.5px; background:var(--card); border-radius:12px; overflow:hidden; border:1px solid var(--line)}
+  table.map th,table.map td{padding:9px 12px; text-align:left; border-bottom:1px solid var(--line)}
+  table.map th{background:var(--blue-soft); color:var(--navy); font-weight:600}
+  table.map tr:last-child td{border-bottom:none}
+
+  .group-head{margin-top:20px; padding:18px 20px; border-radius:14px; background:var(--navy); color:#fff}
+  .group-head h2{color:#fff}
+  .group-head .sub{color:#c9d4ec; margin:0}
+  .group-head .tag{display:inline-block; font-size:12px; color:#9db8f5; letter-spacing:.06em; margin-bottom:4px}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; margin:14px 0; overflow:hidden}
+  .card-top{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:16px 18px 10px}
+  .card h3{margin:0; font-size:17.5px; line-height:1.45}
+  .card h3 .no{color:var(--blue); margin-right:4px}
+  .badge{display:inline-block; font-size:12px; font-weight:600; color:var(--blue); background:var(--blue-soft); padding:2px 8px; border-radius:6px; margin-left:6px; vertical-align:2px; white-space:nowrap}
+  .lead{padding:0 18px; margin:0 0 12px; color:var(--muted); font-size:14.5px}
+  .formula{margin:0 18px 12px; padding:10px 12px; border-left:3px solid var(--blue); background:var(--blue-soft); border-radius:0 8px 8px 0; font-size:14.5px; color:var(--navy)}
+
+  .copy{flex:none; appearance:none; border:none; cursor:pointer; font:inherit; font-size:14px; font-weight:600;
+        background:var(--blue); color:#fff; padding:8px 14px; border-radius:10px; min-width:92px; transition:background .15s}
+  .copy:hover{background:#2459c4}
+  .copy.done{background:var(--ok)}
+  .copy:focus-visible{outline:3px solid #9db8f5; outline-offset:2px}
+
+  .prompt-box{position:relative; margin:0 18px 16px}
+  pre.prompt{margin:0; white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:14.5px; line-height:1.75;
+             background:#f8f9fc; border:1px solid var(--line); border-radius:10px; padding:14px 14px; max-height:260px; overflow:hidden}
+  .prompt-box.open pre.prompt{max-height:none}
+  .prompt-box:not(.open)::after{content:""; position:absolute; left:1px; right:1px; bottom:1px; height:70px; border-radius:0 0 10px 10px;
+             background:linear-gradient(rgba(248,249,252,0),#f8f9fc); pointer-events:none}
+  .toggle{display:block; margin:0; background:none; border:none; padding:4px 0; font:inherit; font-size:14px; color:var(--blue); cursor:pointer}
+  .fill{background:var(--mark); border-radius:3px; padding:0 2px; cursor:text}
+  .fill.filled{background:#dcf3e6}
+  pre.prompt[contenteditable]{outline:none; cursor:text; transition:border-color .15s, box-shadow .15s}
+  pre.prompt[contenteditable]:focus{border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-soft); background:#fff}
+  .tools{display:flex; justify-content:space-between; align-items:center; margin:-8px 18px 14px; font-size:13px; color:var(--muted)}
+  .tools .reset{background:none; border:none; padding:4px 0; font:inherit; font-size:13px; color:var(--muted); cursor:pointer; text-decoration:underline}
+  .tools .reset[hidden]{display:none}
+  .after{margin:0 18px 16px; font-size:14px; color:var(--muted)}
+  .after b{color:var(--navy)}
+
+  footer{margin-top:28px; background:var(--navy); color:#d6def0; padding:30px 0 40px; font-size:15px}
+  footer h2{color:#fff}
+  footer a{color:#9db8f5}
+  .small{font-size:13px; color:#8f9bb5; margin-top:16px}
+
+  .toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(20px); opacity:0; pointer-events:none;
+         background:var(--navy); color:#fff; padding:10px 18px; border-radius:99px; font-size:14px; transition:all .2s; z-index:20; box-shadow:0 6px 20px rgba(0,0,0,.18)}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:520px){
+    .card-top{flex-direction:column}
+    .copy{width:100%; padding:11px 14px}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">WIN講師班｜從講師到創業家再到企業家 前導課見面禮</p>
+    <h1>《一核心三提案的 AI 指令包》</h1>
+    <p>11 個指令，幫你用 AI 寫出三套提案：讓客戶買單的銷售提案、讓資金進場的募資提案、讓夥伴加盟的招商提案。</p>
+  </div>
+</header>
+
+
+<main class="wrap">
+
+  <section id="howto">
+    <h2>使用說明</h2>
+    <div class="howto">
+      <ol>
+        <li><b>先做指令 0。</b>它會整理出你的「一核心」（故事 × 專業 × 證據），後面每個指令都建立在它上面。</li>
+        <li><b>在同一個對話裡繼續。</b>指令 0 做完後不要開新對話，直接貼下一個指令，AI 才記得你的資料。</li>
+        <li><b>直接在頁面上填寫。</b>點黃色的【　】就能輸入，填好的會變綠色，再按「複製指令」。填的內容會自動存在這台裝置上。寫得越具體越好：真實的數字、客戶的原話、你經歷過的畫面。</li>
+        <li><b>AI 寫的是初稿，不是定稿。</b>你的競爭對手也在用同一個 AI，所以一定要放進只有你有的故事；唸出來、計時、刪掉你不會這樣說的句子。</li>
+        <li><b>不要讓 AI 替你編數據。</b>每個指令都已要求 AI：沒有的資料標【待補】，不可虛構。</li>
+      </ol>
+    </div>
+    <table class="map">
+      <thead><tr><th>你要說服誰</th><th>對方想知道</th><th>你需要的提案</th><th>指令</th></tr></thead>
+      <tbody>
+        <tr><td>所有人</td><td>你是誰</td><td>你的一核心</td><td><a href="#p0">0</a></td></tr>
+        <tr><td>客戶</td><td>我能得到什麼？</td><td>銷售提案</td><td><a href="#sales">1–3</a></td></tr>
+        <tr><td>資金方、合夥人</td><td>錢怎麼回來？</td><td>募資提案</td><td><a href="#funding">4–6</a></td></tr>
+        <tr><td>加盟主、代理商</td><td>我能複製你的獲利嗎？</td><td>招商提案</td><td><a href="#franchise">7–9</a></td></tr>
+        <tr><td>上台前</td><td>—</td><td>提案健檢</td><td><a href="#p10">10</a></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ===== 指令 0 ===== -->
+  <section>
+    <article class="card" id="p0">
+      <div class="card-top">
+        <h3><span class="no">指令 0</span>建立你的一核心</h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="lead">你的收入上限，不是由專業決定的，而是由你能說服誰決定的。同一個你，要對三種人說三種話；但核心只有一個：你的故事、專業、證據。</p>
+      <div class="prompt-box"><pre class="prompt">你是一位專業的商業提案教練。請幫我整理「一核心」，也就是我所有提案的共同核心：我的故事、我的專業、我的證據。
+
+我的資料如下：
+- 我是誰／現在的身分：【例：企業內訓講師，專長門市銷售】
+- 我現在站在哪一階：【講師（賣時間與知識）／創業家（賣產品與系統）／企業家（賣模式）】
+- 我的產品或服務：【　】
+- 我的客戶是誰、他們最大的困擾：【　】
+- 我為什麼開始做這件事（一個真實的轉折點）：【　】
+- 我做得比別人好的地方：【　】
+- 我手上的證據（客戶數、營收、案例、評價、獎項）：【　】
+- 我接下來想說服的人：【客戶／資金方／加盟主】
+
+請輸出：
+1. 一句話定位：「我幫助【誰】，用【什麼方法】，達到【什麼結果】。」給我 3 個版本。
+2. 我的故事：用「之前 → 轉折 → 之後」寫成 100 字以內。
+3. 我的專業：我獨特的方法可以拆成哪 3 個步驟。
+4. 我的證據：整理成清單，並指出哪一項最有說服力、哪一項還缺。
+5. 三個品牌關鍵字：別人聽完我說話後，應該記得的三個詞。
+6. 我的天花板：依我現在這一階，寫出我的收入公式（講師＝時薪 × 時數／創業家＝產品 × 客戶數／企業家＝模式 × 夥伴數），指出卡住我的地方，以及往上一階最需要哪一種提案。
+7. 一核心三說法：用我的一核心，各寫一句話回答三種人心裡的問題——
+   客戶：「我能得到什麼？」
+   資金方：「錢怎麼回來？」
+   加盟主：「我能複製你的獲利嗎？」
+
+規則：只用我提供的資料；沒有的資料請標【待補】並問我，不要編造數字、案例或頭銜。用繁體中文。</pre></div>
+      <p class="after"><b>做完後：</b>把一句話定位記下來，之後每一份提案都從這句話開始。</p>
+    </article>
+  </section>
+
+  <!-- ===== 銷售 ===== -->
+  <section id="sales">
+    <div class="group-head">
+      <span class="tag">秘密 1｜講師 → 創業家</span>
+      <h2>銷售提案｜讓客戶買單</h2>
+      <p class="sub">1 對 1，你賣的是時間；1 對多，你賣的是系統。</p>
+    </div>
+
+    <article class="card" id="p1">
+      <div class="card-top">
+        <h3><span class="no">指令 1</span>一句話開場<span class="badge">直播重點</span></h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">公式：「通常人們認為＿＿，但實際上＿＿。」用一個反差，讓人願意聽下去。</p>
+      <div class="prompt-box"><pre class="prompt">根據我的一核心，幫我寫一句話開場。
+
+公式：「通常人們認為【一個常見但錯誤的想法】，但實際上【我的觀點】。」
+範例：「通常人們認為，講師要靠好口才、好話術；但實際上，讓人報名的，靠的是一套結構。」
+
+這次的聽眾是：【例：想展店的餐飲老闆】
+我自己先寫的版本（沒有可以留白）：【　】
+
+請給我 5 個版本，每個不超過 40 字。
+每個版本後面加一句：聽眾聽到這句話時，心裡會想什麼。
+最後推薦最有反差感、又最符合我身分的一個；如果我有先寫自己的版本，也請幫我改寫一次。
+
+規則：要用我一核心裡的真實觀點，不要寫成任何講師都說得出口的空話。</pre></div>
+    </article>
+
+    <article class="card" id="p2">
+      <div class="card-top">
+        <h3><span class="no">指令 2</span>1 對多銷售提案 5 步結構<span class="badge">直播重點</span></h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">你看的這場前導課，就是用這 5 步設計的。</p>
+      <div class="prompt-box"><pre class="prompt">根據我的一核心，幫我設計一場【例：60】分鐘的 1 對多銷售提案大綱。
+
+我要賣的產品：【名稱、內容、價格】
+聽眾：【誰、他們現在卡在哪裡】
+
+請用這 5 步結構：
+1. 一個大觀念：讓聽眾相信一件事，其他骨牌就會自然倒下。請給 3 個候選，用「你的＿＿，不是由＿＿決定的，而是由＿＿決定的」這類一句話寫出來。
+2. 一段故事：我是怎麼發現這個方法的，讓聽眾跟我一起想通，而不是被我說服。
+3. 三個秘密：分別拆掉聽眾對「方法」、「自己」、「外在環境」的錯誤信念。每個秘密要有：
+   - 你以為：聽眾的錯誤信念
+   - 事實是：我的觀點
+   - 一個證據或案例
+   - 一句試探成交（例：「同意的留言打 1」）
+4. 一個堆疊：把價值一層一層疊給他看——產品內容、加贈、保證一項一項列出，每一項都要說明它解決聽眾哪一個擔心。
+5. 一個行動：清楚告訴聽眾下一步做什麼。
+
+請以表格輸出：時間、段落、要講的重點、互動設計。
+
+規則：我沒有提供的數字、學員成果、價值金額，一律標【待補】，不要編造；急迫感只能用真實的截止時間與名額。</pre></div>
+    </article>
+
+    <article class="card" id="p3">
+      <div class="card-top">
+        <h3><span class="no">指令 3</span>故事 6 元素</h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">把你的經歷變成 3 分鐘讓人記得的故事。</p>
+      <div class="prompt-box"><pre class="prompt">幫我把下面這段真實經歷，寫成一個 3 分鐘、可以上台講的故事。
+
+我的經歷：【用你自己的話寫下來，越具體越好：在哪裡、對方說了什麼、你的感受】
+這個故事要帶出的觀點：【例：我缺的不是更多專業，而是對不同的人，說不同的提案】
+
+請用故事 6 元素整理：目標 → 阻礙 → 努力 → 改變 → 轉折 → 結局。
+
+輸出：
+1. 六元素各一句話的摘要。
+2. 完整講稿（口語、短句，約 600 字），重要的停頓處標「（停）」。
+3. 頓悟句：一句讓聽眾跟我一起「想通」的話。
+4. 最後一句把故事接回觀點的轉場句。
+
+規則：不要加入我沒說過的情節、對白或數字；缺細節的地方，用問題問我。</pre></div>
+    </article>
+  </section>
+
+  <!-- ===== 募資 ===== -->
+  <section id="funding">
+    <div class="group-head">
+      <span class="tag">秘密 2｜創業家 → 企業家</span>
+      <h2>募資提案｜讓資金進場</h2>
+      <p class="sub">每個老闆都在募資。你缺的不是勇氣，而是一份對方聽得懂的提案。</p>
+    </div>
+
+    <article class="card" id="p4">
+      <div class="card-top">
+        <h3><span class="no">指令 4</span>電梯短講 5 行公式（30 秒）<span class="badge">直播重點</span></h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">30 秒，讓第一次聽你的人也聽得懂。</p>
+      <div class="prompt-box"><pre class="prompt">根據我的一核心，幫我寫一段 30 秒的電梯短講，用這 5 行公式：
+1. 我的公司是【公司名稱】
+2. 我們正在發展【具體產品或服務】
+3. 可以幫助【明確客群與付費者】
+4. 解決他們的【一個重要問題】
+5. 我們的獨特做法是【差異化方法與可驗證優勢】
+
+這次對象（資金來源）：【銀行融資／政府補助與貸款計畫／策略股東・天使投資／事業合夥人／客戶預收・會員制／加盟金・代理權・授權費】
+這次需要的資金：【金額】，用途：【　】
+我自己先寫的 5 行（沒有可以留白）：【　】
+
+請輸出：
+1. 5 行公式版本，約 30 秒可以講完。
+2. 最後加一句：「這次資金，將用來完成什麼可驗證的成果？」
+3. 投資人追問檢查：創業者常說的三句話，對方心裡都會追問下一句——
+   「我們的產品很厲害」→ 誰願意付錢？
+   「市場非常大」→ 如何持續賺錢？
+   「我們需要資金」→ 這筆錢能驗證什麼？
+   請檢查我的版本有沒有回答這三個問題，沒有的地方幫我補上。
+4. 白話檢查：哪些字是術語或空洞的形容詞？請改寫成一般人聽得懂的話，說清楚買家、痛點，以及為什麼選我。
+5. 給我一項已經講清楚的優點、一項值得補強的證據。
+
+規則：不要編造市場規模、營收或客戶數；沒有的標【待補】。</pre></div>
+    </article>
+
+    <article class="card" id="p5">
+      <div class="card-top">
+        <h3><span class="no">指令 5</span>投資人追問模擬</h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">讓 AI 當最嚴格的投資人，先把你問倒。</p>
+      <div class="prompt-box"><pre class="prompt">請你扮演一位嚴格但公平的【投資人／銀行授信主管／策略股東】。我剛剛講完我的電梯短講 5 行公式。
+
+請依 4 個面向，每個面向問我 2 個最難回答的問題：
+1. 產品／服務競爭力（客戶痛點、解決方案、價值主張）
+2. 市場潛力（優先客群、可接觸市場、競爭差異）
+3. 營收獲利能力（誰付錢、怎麼收費、成本與毛利）
+4. 團隊與執行能力（誰來做、如何獲客、下一步里程碑）
+
+一次問一題，等我回答後再問下一題。
+每次我回答後，請給我：
+- 一項已經講清楚的優點
+- 一項值得補強的證據（例如成交紀錄、客戶回饋、毛利資料、完成的里程碑）
+如果我手上還沒有資料，請教我怎麼誠實說出「目前的假設＋驗證計畫」，不要說成已經證明。
+
+八題都問完後，請總結我最弱的一個面向，和上台前最該補的一項資料。</pre></div>
+    </article>
+
+    <article class="card" id="p6">
+      <div class="card-top">
+        <h3><span class="no">指令 6</span>募資簡報 10 段落大綱</h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">比對紅杉資本、Guy Kawasaki、Peter Thiel、YC 等架構整理。</p>
+      <div class="prompt-box"><pre class="prompt">根據我的一核心與電梯短講 5 行公式，幫我規劃一份募資簡報的大綱。
+
+請依這 10 個段落，每段一頁：
+01 Opening：一句話定義公司
+02 Problem：說清楚客戶的關鍵痛點
+03 Solution：解法與具體效益
+04 Traction：用實際數據證明進展
+05 Market Size：可服務的市場規模
+06 Competition：交代競爭與差異
+07 Go to Market：說清楚如何獲客
+08 Financials：財務預估與關鍵假設
+09 Team：團隊能力與分工
+10 Summary：重申亮點與下一步（含這次資金用途與要驗證的成果）
+
+每一頁請給我：
+- 頁面標題（一句結論，不是名詞）
+- 要放的 3 個重點
+- 口語講稿一小段
+- 需要準備的證據
+
+規則：我沒有的數字標【待補】；資料還沒有時，請寫成「目前的假設＋驗證計畫」，不要寫成已經證明。</pre></div>
+    </article>
+  </section>
+
+  <!-- ===== 招商 ===== -->
+  <section id="franchise">
+    <div class="group-head">
+      <span class="tag">秘密 3｜企業家 → 規模化</span>
+      <h2>招商提案｜讓夥伴加盟</h2>
+      <p class="sub">招商的底層邏輯不是話術，是模式設計。</p>
+    </div>
+
+    <article class="card" id="p7">
+      <div class="card-top">
+        <h3><span class="no">指令 7</span>加盟主的 4 個問題<span class="badge">直播重點</span></h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">答得出這 4 個問題，對方才會往下聽。</p>
+      <div class="prompt-box"><pre class="prompt">根據我的一核心，幫我整理一份招商提案的核心回答。
+
+我的模式：【加盟／代理／授權／講師認證／合夥展店】
+合作對象：【例：想開第二事業的上班族】
+加盟金／初期投入：【　】
+總部提供：【品牌、教材、培訓、系統、供應鏈…】
+已知的真實經營數據：【營收、毛利、成本、回本時間，沒有就寫「尚無」】
+
+請依加盟主心裡的 4 個問題，各寫一頁的回答：
+Q1 我能賺多少？（獲利模型講清楚）
+Q2 多久能回本？（投入、時間、風險）
+Q3 你怎麼幫我？（培訓、系統、品牌）
+Q4 為什麼是現在？（市場時機與名額）
+
+每一題請給：一句結論、三個支撐重點、需要的證據、對方可能的質疑與回應。
+
+規則：
+- 不要編造或誇大獲利數字；沒有真實數據的地方標【待補】。
+- 不可承諾保證獲利；請提醒我，加盟招商應揭露風險與必要資訊。
+- 「名額」與「時機」只能寫真實的限制，不要製造假的急迫感。
+- 若模式涉及招募下線的獎金設計，請提醒我先請專業人士確認是否符合直銷相關法規。</pre></div>
+    </article>
+
+    <article class="card" id="p8">
+      <div class="card-top">
+        <h3><span class="no">指令 8</span>多方共贏的模式設計</h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">公文式從一位數學老師的教材，變成全球兩萬多間教室。</p>
+      <div class="prompt-box"><pre class="prompt">我想把我的事業設計成可以招商複製的模式。
+
+我現在的事業：【產品、服務、收入來源】
+我做得最好、最難被模仿的地方：【　】
+我自己做不完、最需要別人幫忙的地方：【　】
+
+參考路徑：公文式的創辦人原本是一位高中數學老師，先為兒子編每天的練習教材（一位老師），再把方法做成標準化教材與指導法（一套系統），接著招募認同理念的老師開教室，總部提供教材、培訓與品牌（一個招商提案），最後變成老師、媽媽都能自己開教室的事業（一個模式）。
+
+請幫我：
+1. 用「一位老師 → 一套系統 → 一個招商提案 → 一個模式」四步，寫出我的版本，並指出我現在走到哪一步。
+2. 列出這個模式裡的所有角色（例如：總部、加盟主、客戶、供應商、合作夥伴）。
+3. 寫出每個角色：付出什麼、得到什麼、為什麼願意加入。
+4. 把我的專業拆成「總部做的」和「夥伴做的」兩部分，說明哪些需要先寫成 SOP、教材或系統。
+5. 提出 2 個不同的合作模式（例如加盟 vs 授權），比較優缺點。
+6. 這個模式最大的 3 個風險，與我可以先驗證的一件事。
+
+規則：不要編造我的數據或案例；缺的資料標【待補】並問我。</pre></div>
+    </article>
+
+    <article class="card" id="p9">
+      <div class="card-top">
+        <h3><span class="no">指令 9</span>招商路徑設計</h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">先低門檻，再高價值——你看的這場直播，就是這條路徑的第一步。</p>
+      <div class="prompt-box"><pre class="prompt">根據我的招商模式，幫我設計一條從陌生人到合作夥伴的招商路徑。
+
+請分 4 個階段：
+1. 線上講座（免費，吸引對的人）
+2. 實體體驗（低門檻，建立信任）
+3. 申請審核（一對一，確認適合）
+4. 合作加盟（長期，高價值）
+
+每一階段請給我：目標、內容、時間長度、進入下一階的條件、要追蹤的一個數字。
+
+另外幫我寫「申請審核」階段要問對方的 8 個問題，用來判斷他適不適合成為夥伴。</pre></div>
+    </article>
+  </section>
+
+  <!-- ===== 健檢 ===== -->
+  <section>
+    <article class="card" id="p10">
+      <div class="card-top">
+        <h3><span class="no">指令 10</span>上台前提案健檢：情、趣、用、品</h3>
+        <button class="copy" type="button">複製指令</button>
+      </div>
+      <p class="formula">故事吸引注意之後，仍然要回到商業邏輯。</p>
+      <div class="prompt-box"><pre class="prompt">以下是我要上台的提案講稿（或簡報大綱）：
+【貼上你的講稿】
+
+對象：【客戶／資金方／加盟主】，時間限制：【　】分鐘
+
+請你當一位專業評審，用「情、趣、用、品」四個面向各打 1–10 分：
+- 情：聽眾能不能理解問題發生在誰身上、有多痛？
+- 趣：開場 30 秒內，有沒有一個問題或反差讓人願意聽下去？
+- 用：效益是否具體？有沒有拿出可以查證的證據？
+- 品：聽完後，別人能不能用一句話說出我是誰、我有什麼不同？
+
+另外請檢查：
+1. 有沒有一個清楚的行動呼籲？
+2. 哪三句話可以刪掉，而不影響說服力？
+3. 對方最可能提出的 3 個質疑，與建議的回應。
+4. 有沒有說不出依據的數字、過度承諾或虛假的急迫感？有的話請指出來。
+5. 哪些句子聽起來像 AI 寫的、換成任何人講都一樣？請指出來，並問我可以用哪段親身經歷取代。
+
+最後給我：一項已經做得很好的地方、一項上台前最值得改的地方。</pre></div>
+    </article>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <h2>下一步</h2>
+    <p>知道和做到之間，差的是時間和陪練。</p>
+    <p><b style="color:#fff">Expert to Enterprise｜WIN講師班</b>：2 天正課＋1 天講師實戰 PK 日，帶走銷售、募資、招商三套提案的講稿與簡報。</p>
+    <p>課程資訊與報名：<a href="https://2027course.win-lin.com" target="_blank" rel="noopener">2027course.win-lin.com</a></p>
+  </div>
+</footer>
+
+<div class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  var toast = document.querySelector('.toast'), timer;
+  function showToast(msg){
+    toast.textContent = msg; toast.classList.add('show');
+    clearTimeout(timer); timer = setTimeout(function(){ toast.classList.remove('show'); }, 1800);
+  }
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='-1000px';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch(e){}
+    document.body.removeChild(ta); return ok;
+  }
+  function copyText(text){
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function(){return true;}, function(){ return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  var KEY = 'prompt-pack-v1:';
+  function store(k, v){ try { v === null ? localStorage.removeItem(KEY+k) : localStorage.setItem(KEY+k, v); } catch(e){} }
+  function load(k){ try { return localStorage.getItem(KEY+k); } catch(e){ return null; } }
+
+  document.querySelectorAll('.card').forEach(function(card){
+    var pre = card.querySelector('pre.prompt');
+    var box = card.querySelector('.prompt-box');
+    var btn = card.querySelector('.copy');
+    var id = card.id;
+    var raw = pre.textContent;
+    var title = card.querySelector('h3 .no').textContent;
+
+    // placeholders become highlighted, editable spans
+    var esc = raw.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    var original = esc.replace(/【[^】]*】/g, function(m){ return '<span class="fill" data-ph="'+m+'">'+m+'</span>'; });
+    var saved = load(id);
+    pre.innerHTML = saved || original;
+    try { pre.contentEditable = 'plaintext-only'; } catch(e){}
+    if (pre.contentEditable !== 'plaintext-only') pre.contentEditable = 'true';
+    pre.spellcheck = false;
+    pre.setAttribute('aria-label', title + '（可編輯）');
+
+    // tools row: toggle + reset
+    var tools = document.createElement('div'); tools.className = 'tools';
+    var left = document.createElement('div');
+    var reset = document.createElement('button');
+    reset.type = 'button'; reset.className = 'reset'; reset.textContent = '還原成原始指令';
+    reset.hidden = !saved;
+    tools.appendChild(left); tools.appendChild(reset);
+    box.after(tools);
+
+    function markFilled(){
+      pre.querySelectorAll('.fill').forEach(function(f){
+        f.classList.toggle('filled', f.textContent !== f.getAttribute('data-ph'));
+      });
+    }
+    markFilled();
+
+    var t = null;
+    function setOpen(open){
+      box.classList.toggle('open', open);
+      if (t) t.textContent = open ? '收合 ▴' : '展開完整指令 ▾';
+    }
+    if (pre.scrollHeight > 280) {
+      t = document.createElement('button');
+      t.type = 'button'; t.className = 'toggle'; t.textContent = '展開完整指令 ▾';
+      t.addEventListener('click', function(){ setOpen(!box.classList.contains('open')); });
+      left.appendChild(t);
+    } else {
+      box.classList.add('open');
+    }
+
+    pre.addEventListener('focus', function(){ setOpen(true); });
+
+    // tapping an unfilled placeholder selects it so typing replaces it
+    pre.addEventListener('click', function(e){
+      var f = e.target.closest && e.target.closest('.fill');
+      if (!f || f.classList.contains('filled')) return;
+      var r = document.createRange(); r.selectNodeContents(f);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    });
+
+    pre.addEventListener('input', function(){
+      markFilled();
+      store(id, pre.innerHTML);
+      reset.hidden = false;
+    });
+
+    reset.addEventListener('click', function(){
+      pre.innerHTML = original; store(id, null); reset.hidden = true; markFilled();
+      showToast(title + ' 已還原');
+    });
+
+    btn.addEventListener('click', function(){
+      var text = pre.innerText.replace(/ /g,' ');
+      copyText(text).then(function(ok){
+        if (ok) {
+          btn.textContent = '已複製 ✓'; btn.classList.add('done');
+          showToast(title + ' 已複製，貼到 AI 對話框吧');
+          setTimeout(function(){ btn.textContent = '複製指令'; btn.classList.remove('done'); }, 1800);
+        } else {
+          setOpen(true);
+          var r = document.createRange(); r.selectNodeContents(pre);
+          var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+          showToast('請長按選取的文字手動複製');
+        }
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
