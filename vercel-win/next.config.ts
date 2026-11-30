@@ -5,6 +5,10 @@ const noindex = [
   { key: "Referrer-Policy", value: "no-referrer" },
 ];
 const config: NextConfig = {
+  outputFileTracingIncludes: {
+    "/prompts": ["./content/prompts/index.html"],
+    "/app/prompts/route": ["./content/prompts/index.html"],
+  },
   async headers() {
     return [
       { source: "/admin", headers: noindex },
@@ -12,6 +16,9 @@ const config: NextConfig = {
       { source: "/api/admin/:path*", headers: noindex },
       { source: "/api/cron/:path*", headers: noindex },
       { source: "/api/resend/:path*", headers: noindex },
+      { source: "/prompts", headers: noindex },
+      { source: "/prompts/:path*", headers: noindex },
+      { source: "/api/prompts/:path*", headers: noindex },
     ];
   },
 };
