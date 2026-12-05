@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS us3_events (
   visitor_id TEXT,
   referrer_host TEXT,
   person_name TEXT,
-  is_test INTEGER NOT NULL DEFAULT 0
+  is_test INTEGER NOT NULL DEFAULT 0,
+  host TEXT
 );
 
 CREATE INDEX IF NOT EXISTS us3_events_occurred_idx ON us3_events (occurred_at);
