@@ -54,7 +54,8 @@ export async function POST(request: Request) {
   const parsed = parseUs3Event(raw);
   if (!parsed.ok) return json({ error: parsed.error }, parsed.status, origin);
   try {
-    await recordUs3Event(parsed.value);
+    const host = new URL(origin).hostname.toLowerCase();
+    await recordUs3Event({ ...parsed.value, host });
     return json({ ok: true }, 200, origin);
   } catch {
     console.error('us3 collect unavailable');

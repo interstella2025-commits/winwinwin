@@ -18,10 +18,13 @@ export const US3_SCHEMA = [
   visitor_id TEXT,
   referrer_host TEXT,
   person_name TEXT,
-  is_test INTEGER NOT NULL DEFAULT 0
+  is_test INTEGER NOT NULL DEFAULT 0,
+  host TEXT
 )`,
   'CREATE INDEX IF NOT EXISTS us3_events_occurred_idx ON us3_events (occurred_at)',
   'CREATE INDEX IF NOT EXISTS us3_events_kind_idx ON us3_events (kind, occurred_at)',
+  // Existing production tables were created before host existed. Additive only.
+  'ALTER TABLE us3_events ADD COLUMN host TEXT',
 ];
 
 const SESSION_DATES: Record<string, string> = {
@@ -37,10 +40,24 @@ const KINDS = new Set(['page_view', 'seminar_signup', 'lead']);
 
 let ready: Promise<void> | undefined;
 
+function duplicateColumn(error: unknown) {
+  const record = error as { code?: string; message?: string };
+  const code = String(record?.code || '');
+  const message = String(record?.message || error || '');
+  return code === '42701' || /duplicate column/i.test(message) || /column ["']?host["']? .*already exists/i.test(message);
+}
+
 export function ensureUs3Tables() {
   if (!ready) {
     ready = (async () => {
-      for (const statement of US3_SCHEMA) await db().query(statement);
+      for (const statement of US3_SCHEMA) {
+        try {
+          await db().query(statement);
+        } catch (error) {
+          if (statement.startsWith('ALTER TABLE') && duplicateColumn(error)) continue;
+          throw error;
+        }
+      }
     })().catch(error => {
       ready = undefined;
       throw error;
@@ -57,7 +74,7 @@ export function us3AllowedOrigin(origin: string | null): string | null {
     const local = host === 'localhost' || host === '127.0.0.1';
     if (local && (url.protocol === 'http:' || url.protocol === 'https:')) return origin;
     if (url.protocol !== 'https:') return null;
-    if (host === 'us2027.waward.group' || host === '2027us.waward.group' || host === 'us3top-e.vercel.app') return origin;
+    if (host === 'us2027.waward.group' || host === '2027us.waward.group' || host === 'uk2027.waward.group' || host === 'us3top-e.vercel.app') return origin;
     if (/^us3top[\w.-]*\.vercel\.app$/.test(host)) return origin;
     return null;
   } catch {
@@ -117,6 +134,7 @@ export type ParsedUs3Event = {
   referrerHost: string | null;
   personName: string | null;
   isTest: number;
+  host: string | null;
 };
 
 export function parseUs3Event(raw: string): { ok: true; value: ParsedUs3Event } | { ok: false; status: number; error: string } {
@@ -159,6 +177,7 @@ export function parseUs3Event(raw: string): { ok: true; value: ParsedUs3Event } 
       referrerHost: referrerHost(record.referrer),
       personName: name || null,
       isTest: typedKind !== 'page_view' && (isExcludedTestName(name) || isExcludedTestSource(source)) ? 1 : 0,
+      host: null,
     },
   };
 }
@@ -169,13 +188,13 @@ export async function recordUs3Event(value: ParsedUs3Event, occurredAt = new Dat
     `INSERT INTO us3_events (
       id, kind, occurred_at, page_path, session_date, source,
       utm_source, utm_medium, utm_campaign, utm_content, utm_term,
-      visitor_id, referrer_host, person_name, is_test
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      visitor_id, referrer_host, person_name, is_test, host
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
     ON CONFLICT (id) DO NOTHING`,
     [
       value.id, value.kind, occurredAt, value.pagePath, value.sessionDate, value.source,
       value.utmSource, value.utmMedium, value.utmCampaign, value.utmContent, value.utmTerm,
-      value.visitorId, value.referrerHost, value.personName, value.isTest,
+      value.visitorId, value.referrerHost, value.personName, value.isTest, value.host,
     ],
   );
   return { ok: true as const };
@@ -190,11 +209,15 @@ export type Us3EventRow = {
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
+  utm_content?: string | null;
   visitor_id: string | null;
   referrer_host: string | null;
   person_name?: string | null;
   is_test: number | boolean | string;
+  host?: string | null;
 };
+
+export type Us3SiteRow = { label: string; visits: number; signups: number; waitlist: number; leads: number };
 
 export type Us3Report = {
   days: number;
@@ -212,14 +235,20 @@ export type Us3Report = {
     seminar1223: number;
     seminar1230: number;
     seminarUndated: number;
+    waitlist: number;
   };
   funnel: { seminarPage: number; webinarPage: number; cambridgePage: number };
   trend: { label: string; visits: number; formStarts: number; completions: number }[];
   pages: { label: string; value: number }[];
   sources: { label: string; value: number }[];
   signupSources: { label: string; value: number }[];
+  signupPages: { label: string; value: number }[];
+  waitlistPages: { label: string; value: number }[];
+  variants: { label: string; value: number }[];
+  signupVariants: { label: string; value: number }[];
+  sites: Us3SiteRow[];
   sessions: { label: string; value: number }[];
-  dailySignups: { label: string; visits: number; signups: number; leads: number }[];
+  dailySignups: { label: string; visits: number; signups: number; leads: number; waitlist: number }[];
 };
 
 function taipeiDate(value: string | number) {
@@ -241,31 +270,77 @@ function isTest(row: Us3EventRow) {
   return Number(row.is_test) === 1;
 }
 
-function signupKind(row: Us3EventRow) {
-  return row.kind === 'seminar_signup' || row.kind === 'lead';
+function personKind(row: Us3EventRow) {
+  return row.kind === 'seminar_signup' || row.kind === 'lead' || row.kind === 'waitlist';
 }
 
 function rowMarkedTest(row: Us3EventRow) {
   return isTest(row) || isExcludedTestName(row.person_name) || isExcludedTestSource(row.source);
 }
 
-function pageGroup(path: string) {
-  const clean = (path || '/').split('?')[0];
-  if (clean === '/' || clean === '/index.html') return '首頁';
-  if (clean.startsWith('/seminar') || clean.startsWith('/en/seminar')) return '實體說明會';
-  if (clean.startsWith('/webinar') || clean.startsWith('/en/webinar')) return '線上說明會';
-  if (clean.startsWith('/cambridge')) return '劍橋頁';
-  if (clean === '/en' || clean === '/en/' || clean.startsWith('/en/')) return '英文首頁';
+function normalizePath(value: string | null | undefined) {
+  const raw = (value || '/').split('?')[0];
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
+  return raw || '/';
+}
+
+function pathFromSource(source: string | null | undefined) {
+  if (!source) return '';
+  const match = source.match(/(?:^|\s)(\/[^\s]*)/);
+  return match ? normalizePath(match[1]) : '';
+}
+
+/** Signup rows written before the Cambridge host move stored /seminar/ for every form.
+ *  The source text still has the browser path. Prefer that when it disagrees. */
+function eventPath(row: Us3EventRow) {
+  const stored = normalizePath(row.page_path);
+  if (row.kind === 'page_view') return stored;
+  const fromSource = pathFromSource(row.source);
+  if ((stored === '/seminar' || stored === '/seminar/') && fromSource && fromSource !== '/seminar' && fromSource !== '/seminar/') return fromSource;
+  return stored;
+}
+
+function bareRoot(path: string) {
+  return path === '/' || path === '/index.html';
+}
+
+function bareEn(path: string) {
+  return path === '/en' || path === '/en/' || path === '/en/index.html';
+}
+
+function cambridgePath(path: string) {
+  return path === '/cambridge' || path.startsWith('/cambridge/') || path === '/en/cambridge' || path.startsWith('/en/cambridge/');
+}
+
+function isUk(row: Us3EventRow, path: string) {
+  if ((row.host || '').toLowerCase() === 'uk2027.waward.group') return true;
+  if (cambridgePath(path)) return true;
+  return (row.kind === 'seminar_signup' || row.kind === 'waitlist') && /^(?:seminar-zh|seminar-en)\b/.test(row.source || '') && (bareRoot(path) || bareEn(path));
+}
+
+function pageGroup(row: Us3EventRow) {
+  const path = eventPath(row);
+  if (path === '/seminar' || path.startsWith('/seminar/') || path === '/en/seminar' || path.startsWith('/en/seminar/')) return '實體說明會';
+  if (path === '/webinar' || path.startsWith('/webinar/') || path === '/en/webinar' || path.startsWith('/en/webinar/')) return '線上說明會';
+  const en = bareEn(path) || path.startsWith('/en/');
+  if (cambridgePath(path) || ((bareRoot(path) || bareEn(path)) && isUk(row, path))) return en ? '劍橋頁（英文）' : '劍橋頁';
+  if (bareRoot(path)) return '首頁';
+  if (path === '/en' || path === '/en/' || path.startsWith('/en/')) return '英文首頁';
   return '其他';
 }
 
 function sourceLabel(row: Us3EventRow) {
   if (row.utm_source) {
     const parts = [row.utm_source, row.utm_medium].filter(Boolean).join(' / ');
-    return row.utm_campaign ? `${parts}｜${row.utm_campaign}` : parts;
+    const detail = [row.utm_campaign, row.utm_content].filter(Boolean).join('｜');
+    return detail ? `${parts}｜${detail}` : parts;
   }
   if (row.source) return row.source;
   return row.referrer_host || '直接進站';
+}
+
+function variantLabel(row: Us3EventRow) {
+  return (row.utm_content || '').trim();
 }
 
 function uniqueVisitors(rows: Us3EventRow[]) {
@@ -292,17 +367,18 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
   const now = input.now ?? Date.now();
   const excludedVisitors = new Set<string>();
   for (const row of input.rows) {
-    if (signupKind(row) && rowMarkedTest(row) && row.visitor_id) excludedVisitors.add(row.visitor_id);
+    if (personKind(row) && rowMarkedTest(row) && row.visitor_id) excludedVisitors.add(row.visitor_id);
   }
   const hidden = (row: Us3EventRow) => {
     const visitorId = row.visitor_id;
     return rowMarkedTest(row) || (row.kind === 'page_view' && Boolean(visitorId) && excludedVisitors.has(visitorId || ''));
   };
   const visible = input.rows.filter(row => !hidden(row));
-  const excludedTests = input.rows.filter(row => signupKind(row) && rowMarkedTest(row)).length;
+  const excludedTests = input.rows.filter(row => personKind(row) && rowMarkedTest(row)).length;
   const visits = visible.filter(row => row.kind === 'page_view');
   const signups = visible.filter(row => row.kind === 'seminar_signup');
   const leads = visible.filter(row => row.kind === 'lead');
+  const waitlist = visible.filter(row => row.kind === 'waitlist');
   const start = taipeiDate(input.since);
   const end = taipeiDate(now);
   const trend: Us3Report['trend'] = [];
@@ -311,8 +387,9 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
     const dayVisits = visits.filter(row => taipeiDate(row.occurred_at) === cursor).length;
     const daySignups = signups.filter(row => taipeiDate(row.occurred_at) === cursor).length;
     const dayLeads = leads.filter(row => taipeiDate(row.occurred_at) === cursor).length;
+    const dayWaitlist = waitlist.filter(row => taipeiDate(row.occurred_at) === cursor).length;
     trend.push({ label: dayLabel(cursor), visits: dayVisits, formStarts: dayLeads, completions: daySignups });
-    if (daySignups || dayLeads) dailySignups.push({ label: dayLabel(cursor), visits: dayVisits, signups: daySignups, leads: dayLeads });
+    if (daySignups || dayLeads || dayWaitlist) dailySignups.push({ label: dayLabel(cursor), visits: dayVisits, signups: daySignups, leads: dayLeads, waitlist: dayWaitlist });
     if (cursor === end) break;
   }
   const started = input.rows.map(row => row.occurred_at).sort()[0] || null;
@@ -332,16 +409,28 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
       seminar1223: signups.filter(row => row.session_date === '2026-12-23').length,
       seminar1230: signups.filter(row => row.session_date === '2026-12-30').length,
       seminarUndated: signups.filter(row => !row.session_date).length,
+      waitlist: waitlist.length,
     },
     funnel: {
-      seminarPage: visits.filter(row => pageGroup(row.page_path) === '實體說明會').length,
-      webinarPage: visits.filter(row => pageGroup(row.page_path) === '線上說明會').length,
-      cambridgePage: visits.filter(row => pageGroup(row.page_path) === '劍橋頁').length,
+      seminarPage: visits.filter(row => pageGroup(row) === '實體說明會').length,
+      webinarPage: visits.filter(row => pageGroup(row) === '線上說明會').length,
+      cambridgePage: visits.filter(row => pageGroup(row) === '劍橋頁' || pageGroup(row) === '劍橋頁（英文）').length,
     },
     trend,
-    pages: grouped(visits, row => pageGroup(row.page_path)),
+    pages: grouped(visits, pageGroup),
     sources: grouped(visits, sourceLabel),
     signupSources: grouped(signups, sourceLabel),
+    signupPages: grouped(signups, pageGroup),
+    waitlistPages: grouped(waitlist, pageGroup),
+    variants: grouped(visits.filter(row => variantLabel(row)), variantLabel),
+    signupVariants: grouped(signups.filter(row => variantLabel(row)), variantLabel),
+    sites: (['美國', '英國'] as const).map(label => ({
+      label,
+      visits: visits.filter(row => (isUk(row, eventPath(row)) ? '英國' : '美國') === label).length,
+      signups: signups.filter(row => (isUk(row, eventPath(row)) ? '英國' : '美國') === label).length,
+      waitlist: waitlist.filter(row => (isUk(row, eventPath(row)) ? '英國' : '美國') === label).length,
+      leads: leads.filter(row => (isUk(row, eventPath(row)) ? '英國' : '美國') === label).length,
+    })),
     sessions: [
       { label: '12/16（三）14:00', value: signups.filter(row => row.session_date === '2026-12-16').length },
       { label: '12/23（三）14:00', value: signups.filter(row => row.session_date === '2026-12-23').length },
@@ -360,7 +449,7 @@ export async function loadUs3Report(days: number, now = Date.now()): Promise<Us3
   try {
     await ensureUs3Tables();
     const rows = await db().query(
-      `SELECT kind, occurred_at, page_path, session_date, source, utm_source, utm_medium, utm_campaign, visitor_id, referrer_host, person_name, is_test
+      `SELECT kind, occurred_at, page_path, session_date, source, utm_source, utm_medium, utm_campaign, utm_content, visitor_id, referrer_host, person_name, is_test, host
        FROM us3_events
        WHERE occurred_at >= $1
        ORDER BY occurred_at ASC

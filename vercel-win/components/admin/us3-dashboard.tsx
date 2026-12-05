@@ -47,6 +47,11 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
           <small>首頁與劍橋頁留下的名單</small>
         </article>
         <article>
+          <span>下一場通知</span>
+          <strong>{report.kpis.waitlist}</strong>
+          <small>留下聯絡方式、尚未選場次</small>
+        </article>
+        <article>
           <span>說明會頁</span>
           <strong>{report.funnel.seminarPage}</strong>
           <small>實體說明會頁面造訪</small>
@@ -82,6 +87,32 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
           <HorizontalBreakdown items={report.sources} total={report.kpis.visits} emptyLabel="這段時間還沒有進站紀錄。" />
           <div className="analytics-subsection-heading"><h3>頁面</h3><span>{report.kpis.visits} 次造訪</span></div>
           <HorizontalBreakdown items={report.pages} total={report.kpis.visits} emptyLabel="這段時間還沒有進站紀錄。" />
+          <div className="analytics-subsection-heading"><h3>廣告版本</h3><span>utm_content</span></div>
+          <HorizontalBreakdown items={report.variants} total={report.kpis.visits} emptyLabel="這段時間的進站沒有廣告版本。" />
+        </div>
+      </section>
+
+      <section className="admin-panel">
+        <div className="admin-section-heading">
+          <div><h2>美國與英國</h2><p>英國劍橋現在掛在 uk2027。那邊的首頁與 /en/ 算劍橋頁，不跟美國站混在一起。</p></div>
+        </div>
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr><th>站點</th><th>造訪</th><th>實體報名</th><th>下一場通知</th><th>名單</th></tr>
+            </thead>
+            <tbody>
+              {report.sites.map(row => (
+                <tr key={row.label}>
+                  <td data-label="站點">{row.label}</td>
+                  <td data-label="造訪">{row.visits}</td>
+                  <td data-label="實體報名">{row.signups}</td>
+                  <td data-label="下一場通知">{row.waitlist}</td>
+                  <td data-label="名單">{row.leads}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -108,6 +139,12 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
           <HorizontalBreakdown items={report.sessions} total={report.kpis.seminarSignups} emptyLabel="這段時間還沒有實體說明會報名。" />
           <div className="analytics-subsection-heading"><h3>報名來源</h3><span>{report.kpis.seminarSignups} 筆</span></div>
           <HorizontalBreakdown items={report.signupSources} total={report.kpis.seminarSignups} emptyLabel="這段時間還沒有實體說明會報名。" />
+          <div className="analytics-subsection-heading"><h3>報名頁面</h3><span>{report.kpis.seminarSignups} 筆</span></div>
+          <HorizontalBreakdown items={report.signupPages} total={report.kpis.seminarSignups} emptyLabel="這段時間還沒有實體說明會報名。" />
+          <div className="analytics-subsection-heading"><h3>報名的廣告版本</h3><span>utm_content</span></div>
+          <HorizontalBreakdown items={report.signupVariants} total={report.kpis.seminarSignups} emptyLabel="這段時間的報名沒有廣告版本。" />
+          <div className="analytics-subsection-heading"><h3>下一場通知的頁面</h3><span>{report.kpis.waitlist} 筆</span></div>
+          <HorizontalBreakdown items={report.waitlistPages} total={report.kpis.waitlist} emptyLabel="這段時間還沒有下一場通知。" />
         </div>
       </section>
 
@@ -120,7 +157,7 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr><th>日期</th><th>造訪</th><th>實體報名</th><th>名單</th></tr>
+                <tr><th>日期</th><th>造訪</th><th>實體報名</th><th>下一場通知</th><th>名單</th></tr>
               </thead>
               <tbody>
                 {report.dailySignups.map(row => (
@@ -128,6 +165,7 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
                     <td data-label="日期">{row.label}</td>
                     <td data-label="造訪">{row.visits}</td>
                     <td data-label="實體報名">{row.signups}</td>
+                    <td data-label="下一場通知">{row.waitlist}</td>
                     <td data-label="名單">{row.leads}</td>
                   </tr>
                 ))}
