@@ -736,6 +736,65 @@ async function test(name, fn) {
     assert.equal(direct.kpis.visits, 1);
     assert.equal(direct.excludedTests, 1);
     assert.equal(direct.funnel.seminarPage, 1);
+    assert.equal(direct.kpis.waitlist, 0);
+    assert.equal(direct.sites.find(row => row.label === '美國').visits, 1);
+  });
+
+  await test('美國三校 splits uk2027, Cambridge paths, ad variants, and waitlist', async () => {
+    const us3 = load('lib/admin/us3.ts');
+    const collect = load('app/api/us3/collect/route.ts');
+    assert.equal(us3.us3AllowedOrigin('https://uk2027.waward.group'), 'https://uk2027.waward.group');
+    assert.equal(us3.us3AllowedOrigin('http://uk2027.waward.group'), null);
+    const ukView = await collect.POST(new Request('https://2027course.win-lin.com/api/us3/collect', {
+      method: 'POST',
+      headers: { origin: 'https://uk2027.waward.group', 'content-type': 'application/json', 'user-agent': 'Mozilla/5.0 (iPhone)' },
+      body: JSON.stringify({ kind: 'page_view', pagePath: '/', requestId: 'pv-uk-root', visitorId: 'visitor-uk-root', utm_source: 'fb', utm_content: 'A' }),
+    }));
+    assert.equal(ukView.status, 200);
+    const storedHost = sqlite.prepare('SELECT host, page_path, utm_content FROM us3_events WHERE id = ?').get('pv-uk-root');
+    assert.equal(storedHost.host, 'uk2027.waward.group');
+    assert.equal(storedHost.page_path, '/');
+    assert.equal(storedHost.utm_content, 'A');
+    const at = Date.parse('2026-12-08T04:00:00.000Z');
+    const occurred = '2026-12-07T02:00:00.000Z';
+    const report = us3.buildUs3Report({
+      days: 7,
+      since: '2026-12-01T00:00:00.000Z',
+      now: at,
+      rows: [
+        { kind: 'page_view', occurred_at: occurred, page_path: '/', session_date: null, source: null, utm_source: 'fb', utm_medium: 'paid', utm_campaign: 'us3-seminar', utm_content: 'A', visitor_id: 'uk-home', referrer_host: null, is_test: 0, host: 'uk2027.waward.group' },
+        { kind: 'page_view', occurred_at: occurred, page_path: '/en/', session_date: null, source: null, utm_source: 'fb', utm_medium: 'paid', utm_campaign: 'us3-seminar', utm_content: 'B', visitor_id: 'uk-en', referrer_host: null, is_test: 0, host: 'uk2027.waward.group' },
+        { kind: 'page_view', occurred_at: occurred, page_path: '/en/cambridge/', session_date: null, source: null, utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null, visitor_id: 'old-en-cam', referrer_host: null, is_test: 0, host: null },
+        { kind: 'page_view', occurred_at: occurred, page_path: '/seminar/', session_date: null, source: null, utm_source: 'fb', utm_medium: 'paid', utm_campaign: 'us3-seminar', utm_content: 'C', visitor_id: 'us-seminar', referrer_host: null, is_test: 0, host: 'us2027.waward.group' },
+        { kind: 'page_view', occurred_at: occurred, page_path: '/', session_date: null, source: null, utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null, visitor_id: 'us-home', referrer_host: null, is_test: 0, host: 'us2027.waward.group' },
+        { kind: 'seminar_signup', occurred_at: occurred, page_path: '/seminar/', session_date: '2026-12-16', source: 'seminar-zh / 場次=2026/12/16（三）14:00–16:00', utm_source: 'fb', utm_medium: 'paid', utm_campaign: 'us3-seminar', utm_content: 'A', visitor_id: 'uk-signup', referrer_host: null, person_name: '陳安', is_test: 0, host: null },
+        { kind: 'seminar_signup', occurred_at: occurred, page_path: '/en/cambridge/', session_date: '2026-12-23', source: 'seminar-en /en/ 場次=2026/12/23（三）14:00–16:00', utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null, visitor_id: 'uk-signup-en', referrer_host: null, person_name: '林安', is_test: 0, host: null },
+        { kind: 'seminar_signup', occurred_at: occurred, page_path: '/seminar/', session_date: '2026-12-30', source: 'seminar-zh /seminar/ 場次=2026/12/30（三）14:00–16:00', utm_source: 'fb', utm_medium: 'paid', utm_campaign: 'us3-seminar', utm_content: 'C', visitor_id: 'us-signup', referrer_host: null, person_name: '王安', is_test: 0, host: 'us2027.waward.group' },
+        { kind: 'waitlist', occurred_at: occurred, page_path: '/seminar/', session_date: null, source: 'seminar-zh /cambridge/ waitlist', utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null, visitor_id: 'uk-wait', referrer_host: null, person_name: '周安', is_test: 0, host: null },
+        { kind: 'lead', occurred_at: occurred, page_path: '/', session_date: null, source: 'lp-zh /', utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null, visitor_id: 'us-lead', referrer_host: null, person_name: '黃安', is_test: 0, host: null },
+      ],
+    });
+    assert.equal(report.funnel.cambridgePage, 3);
+    assert.equal(report.funnel.seminarPage, 1);
+    assert.equal(report.pages.find(row => row.label === '劍橋頁').value, 1);
+    assert.equal(report.pages.find(row => row.label === '劍橋頁（英文）').value, 2);
+    assert.equal(report.pages.find(row => row.label === '首頁').value, 1);
+    assert.equal(report.pages.some(row => row.label === '英文首頁'), false);
+    assert.equal(report.sites.find(row => row.label === '英國').visits, 3);
+    assert.equal(report.sites.find(row => row.label === '美國').visits, 2);
+    assert.equal(report.sites.find(row => row.label === '英國').signups, 2);
+    assert.equal(report.sites.find(row => row.label === '美國').signups, 1);
+    assert.equal(report.sites.find(row => row.label === '英國').waitlist, 1);
+    assert.equal(report.sites.find(row => row.label === '美國').leads, 1);
+    assert.equal(report.kpis.waitlist, 1);
+    assert.equal(report.signupPages.find(row => row.label === '劍橋頁').value, 1);
+    assert.equal(report.signupPages.find(row => row.label === '劍橋頁（英文）').value, 1);
+    assert.equal(report.signupPages.find(row => row.label === '實體說明會').value, 1);
+    assert.deepEqual(report.variants.map(row => row.label), ['A', 'B', 'C']);
+    assert.equal(report.signupVariants.find(row => row.label === 'A').value, 1);
+    assert.equal(report.signupVariants.find(row => row.label === 'C').value, 1);
+    assert.equal(report.sources.some(row => row.label === 'fb / paid｜us3-seminar｜A'), true);
+    assert.equal(report.waitlistPages[0].label, '劍橋頁');
   });
 
   await test('home page flushes analytics before leaving for /registered, and login opts the browser out', () => {
