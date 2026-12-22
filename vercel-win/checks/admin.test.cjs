@@ -797,6 +797,61 @@ async function test(name, fn) {
     assert.equal(report.waitlistPages[0].label, '劍橋頁');
   });
 
+  await test('英國 page counts only uk2027 rows and the 預約諮詢 clicks; 美國三校 drops them', async () => {
+    const us3 = load('lib/admin/us3.ts');
+    const collect = load('app/api/us3/collect/route.ts');
+    const click = await collect.POST(new Request('https://2027course.win-lin.com/api/us3/collect', {
+      method: 'POST',
+      headers: { origin: 'https://uk2027.waward.group', 'content-type': 'application/json', 'user-agent': 'Mozilla/5.0 (iPhone)' },
+      body: JSON.stringify({ kind: 'apply_click', pagePath: '/cambridge/', requestId: 'apply-uk-1', visitorId: 'visitor-uk-click', utm_source: 'meta', utm_content: '新09', name: '不該存', email: 'x@example.com' }),
+    }));
+    assert.equal(click.status, 200);
+    const stored = sqlite.prepare('SELECT kind, host, person_name, is_test FROM us3_events WHERE id = ?').get('apply-uk-1');
+    assert.equal(stored.kind, 'apply_click');
+    assert.equal(stored.host, 'uk2027.waward.group');
+    assert.equal(stored.person_name, null);
+    assert.equal(Number(stored.is_test), 0);
+    assert.equal(us3.parseUs3Event(JSON.stringify({ kind: 'lead', pagePath: '/' })).ok, false);
+    const occurred = '2026-12-21T02:00:00.000Z';
+    const row = (extra) => ({ session_date: null, source: null, utm_source: 'meta', utm_medium: 'paid', utm_campaign: 'uk', utm_content: null, referrer_host: null, is_test: 0, ...extra });
+    const rows = [
+      row({ kind: 'page_view', occurred_at: occurred, page_path: '/cambridge/', visitor_id: 'uk-1', utm_content: '新09', host: 'uk2027.waward.group' }),
+      row({ kind: 'page_view', occurred_at: occurred, page_path: '/cambridge/', visitor_id: 'uk-2', utm_content: '藍金12', host: 'uk2027.waward.group' }),
+      row({ kind: 'apply_click', occurred_at: occurred, page_path: '/cambridge/', visitor_id: 'uk-1', utm_content: '新09', host: 'uk2027.waward.group' }),
+      row({ kind: 'apply_click', occurred_at: occurred, page_path: '/cambridge/', visitor_id: 'uk-1', utm_content: '新09', host: 'uk2027.waward.group' }),
+      row({ kind: 'page_view', occurred_at: occurred, page_path: '/', visitor_id: 'us-1', utm_content: '新01', host: 'us2027.waward.group' }),
+      row({ kind: 'lead', occurred_at: occurred, page_path: '/', source: 'lp-zh /', visitor_id: 'us-1', person_name: '黃安', host: 'us2027.waward.group' }),
+    ];
+    const base = { days: 7, since: '2026-12-16T00:00:00.000Z', now: Date.parse('2026-12-22T04:00:00.000Z'), rows };
+    const uk = us3.buildUs3Report({ ...base, site: 'uk' });
+    assert.equal(uk.site, 'uk');
+    assert.equal(uk.kpis.visits, 2);
+    assert.equal(uk.kpis.visitors, 2);
+    assert.equal(uk.kpis.applyClicks, 2);
+    assert.equal(uk.kpis.applyVisitors, 1);
+    assert.equal(uk.kpis.leads, 0);
+    assert.deepEqual(uk.applyVariants, [{ label: '新09', value: 2 }]);
+    assert.deepEqual(uk.dailyApply, [{ label: '12/21', visits: 2, clicks: 2 }]);
+    assert.equal(uk.trend.find(point => point.label === '12/21').applyClicks, 2);
+    const us = us3.buildUs3Report({ ...base, site: 'us' });
+    assert.equal(us.kpis.visits, 1);
+    assert.equal(us.kpis.leads, 1);
+    assert.equal(us.kpis.applyClicks, 0);
+    const all = us3.buildUs3Report(base);
+    assert.equal(all.site, 'all');
+    assert.equal(all.kpis.visits, 3);
+    const report = await us3.loadUs3Report(30, Date.now(), 'uk');
+    assert.equal(report.site, 'uk');
+    assert.equal(report.kpis.applyClicks >= 1, true);
+    const shell = fs.readFileSync(path.join(root, 'components/admin/admin-shell.tsx'), 'utf8');
+    assert.match(shell, /href="\/admin\/uk"/);
+    const ukPage = fs.readFileSync(path.join(root, 'app/admin/uk/page.tsx'), 'utf8');
+    assert.match(ukPage, /isAdminAuthenticated/);
+    assert.match(ukPage, /'uk'\)/);
+    const usPage = fs.readFileSync(path.join(root, 'app/admin/us3/page.tsx'), 'utf8');
+    assert.match(usPage, /'us'\)/);
+  });
+
   await test('home page flushes analytics before leaving for /registered, and login opts the browser out', () => {
     const home = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
     assert.match(home, /flushWinAnalytics\(\);\s*location\.assign\('\/registered'\)/);

@@ -36,7 +36,10 @@ const SESSION_DATES: Record<string, string> = {
   '2026-12-30': '2026-12-30',
 };
 
-const KINDS = new Set(['page_view', 'seminar_signup', 'lead']);
+const KINDS = new Set(['page_view', 'seminar_signup', 'lead', 'apply_click']);
+
+/** 'us' 只算美國站，'uk' 只算英國站（uk2027 與劍橋頁），'all' 兩邊一起。 */
+export type Us3Site = 'all' | 'us' | 'uk';
 
 let ready: Promise<void> | undefined;
 
@@ -121,7 +124,7 @@ function requestId(value: unknown) {
 
 export type ParsedUs3Event = {
   id: string;
-  kind: 'page_view' | 'seminar_signup' | 'lead';
+  kind: 'page_view' | 'seminar_signup' | 'lead' | 'apply_click';
   pagePath: string;
   sessionDate: string | null;
   source: string | null;
@@ -153,8 +156,10 @@ export function parseUs3Event(raw: string): { ok: true; value: ParsedUs3Event } 
   const sessionRaw = clip(record.session || record.sessionDate, 80);
   const sessionDate = typedKind === 'seminar_signup' ? (SESSION_DATES[sessionRaw] || null) : null;
   if (typedKind === 'seminar_signup' && !sessionDate) return { ok: false, status: 400, error: '請選擇一場說明會。' };
-  const name = typedKind === 'page_view' ? '' : clip(record.name, 80);
-  if (typedKind !== 'page_view' && !name) return { ok: false, status: 400, error: '請填寫姓名。' };
+  // 只有報名與名單帶姓名；page_view 與 apply_click（點「預約諮詢」）不收任何個資。
+  const named = typedKind === 'seminar_signup' || typedKind === 'lead';
+  const name = named ? clip(record.name, 80) : '';
+  if (named && !name) return { ok: false, status: 400, error: '請填寫姓名。' };
   const optional = (value: unknown, max: number) => {
     const text = clip(value, max);
     return text || null;
@@ -176,7 +181,7 @@ export function parseUs3Event(raw: string): { ok: true; value: ParsedUs3Event } 
       visitorId: visitorId(record.visitorId),
       referrerHost: referrerHost(record.referrer),
       personName: name || null,
-      isTest: typedKind !== 'page_view' && (isExcludedTestName(name) || isExcludedTestSource(source)) ? 1 : 0,
+      isTest: named && (isExcludedTestName(name) || isExcludedTestSource(source)) ? 1 : 0,
       host: null,
     },
   };
@@ -221,6 +226,7 @@ export type Us3SiteRow = { label: string; visits: number; signups: number; waitl
 
 export type Us3Report = {
   days: number;
+  site: Us3Site;
   periodCaption: string;
   unavailable: boolean;
   capped: boolean;
@@ -236,9 +242,11 @@ export type Us3Report = {
     seminar1230: number;
     seminarUndated: number;
     waitlist: number;
+    applyClicks: number;
+    applyVisitors: number;
   };
   funnel: { seminarPage: number; webinarPage: number; cambridgePage: number };
-  trend: { label: string; visits: number; formStarts: number; completions: number }[];
+  trend: { label: string; visits: number; formStarts: number; completions: number; applyClicks: number }[];
   pages: { label: string; value: number }[];
   sources: { label: string; value: number }[];
   signupSources: { label: string; value: number }[];
@@ -246,6 +254,9 @@ export type Us3Report = {
   waitlistPages: { label: string; value: number }[];
   variants: { label: string; value: number }[];
   signupVariants: { label: string; value: number }[];
+  applyVariants: { label: string; value: number }[];
+  applySources: { label: string; value: number }[];
+  dailyApply: { label: string; visits: number; clicks: number }[];
   sites: Us3SiteRow[];
   sessions: { label: string; value: number }[];
   dailySignups: { label: string; visits: number; signups: number; leads: number; waitlist: number }[];
@@ -363,7 +374,12 @@ function grouped(rows: Us3EventRow[], labelOf: (row: Us3EventRow) => string) {
   return [...map.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, 'zh-Hant'));
 }
 
-export function buildUs3Report(input: { days: number; since: string; now?: number; rows: Us3EventRow[]; unavailable?: boolean; capped?: boolean }): Us3Report {
+function siteOf(row: Us3EventRow): 'us' | 'uk' {
+  return isUk(row, eventPath(row)) ? 'uk' : 'us';
+}
+
+export function buildUs3Report(input: { days: number; since: string; now?: number; rows: Us3EventRow[]; unavailable?: boolean; capped?: boolean; site?: Us3Site }): Us3Report {
+  const site: Us3Site = input.site || 'all';
   const now = input.now ?? Date.now();
   const excludedVisitors = new Set<string>();
   for (const row of input.rows) {
@@ -373,12 +389,15 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
     const visitorId = row.visitor_id;
     return rowMarkedTest(row) || (row.kind === 'page_view' && Boolean(visitorId) && excludedVisitors.has(visitorId || ''));
   };
-  const visible = input.rows.filter(row => !hidden(row));
-  const excludedTests = input.rows.filter(row => personKind(row) && rowMarkedTest(row)).length;
+  const allVisible = input.rows.filter(row => !hidden(row));
+  const visible = site === 'all' ? allVisible : allVisible.filter(row => siteOf(row) === site);
+  const excludedTests = input.rows.filter(row => personKind(row) && rowMarkedTest(row) && (site === 'all' || siteOf(row) === site)).length;
   const visits = visible.filter(row => row.kind === 'page_view');
   const signups = visible.filter(row => row.kind === 'seminar_signup');
   const leads = visible.filter(row => row.kind === 'lead');
   const waitlist = visible.filter(row => row.kind === 'waitlist');
+  const applyClicks = visible.filter(row => row.kind === 'apply_click');
+  const dailyApply: Us3Report['dailyApply'] = [];
   const start = taipeiDate(input.since);
   const end = taipeiDate(now);
   const trend: Us3Report['trend'] = [];
@@ -388,13 +407,22 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
     const daySignups = signups.filter(row => taipeiDate(row.occurred_at) === cursor).length;
     const dayLeads = leads.filter(row => taipeiDate(row.occurred_at) === cursor).length;
     const dayWaitlist = waitlist.filter(row => taipeiDate(row.occurred_at) === cursor).length;
-    trend.push({ label: dayLabel(cursor), visits: dayVisits, formStarts: dayLeads, completions: daySignups });
+    const dayApply = applyClicks.filter(row => taipeiDate(row.occurred_at) === cursor).length;
+    trend.push({ label: dayLabel(cursor), visits: dayVisits, formStarts: dayLeads, completions: daySignups, applyClicks: dayApply });
+    if (dayApply) dailyApply.push({ label: dayLabel(cursor), visits: dayVisits, clicks: dayApply });
     if (daySignups || dayLeads || dayWaitlist) dailySignups.push({ label: dayLabel(cursor), visits: dayVisits, signups: daySignups, leads: dayLeads, waitlist: dayWaitlist });
     if (cursor === end) break;
   }
   const started = input.rows.map(row => row.occurred_at).sort()[0] || null;
+  const applyIds = new Set<string>();
+  let applyAnonymous = 0;
+  for (const row of applyClicks) {
+    if (row.visitor_id) applyIds.add(row.visitor_id);
+    else applyAnonymous += 1;
+  }
   return {
     days: input.days,
+    site,
     periodCaption: formatTaipeiRange(input.since, now),
     unavailable: Boolean(input.unavailable),
     capped: Boolean(input.capped),
@@ -410,6 +438,8 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
       seminar1230: signups.filter(row => row.session_date === '2026-12-30').length,
       seminarUndated: signups.filter(row => !row.session_date).length,
       waitlist: waitlist.length,
+      applyClicks: applyClicks.length,
+      applyVisitors: applyIds.size + applyAnonymous,
     },
     funnel: {
       seminarPage: visits.filter(row => pageGroup(row) === '實體說明會').length,
@@ -424,6 +454,9 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
     waitlistPages: grouped(waitlist, pageGroup),
     variants: grouped(visits.filter(row => variantLabel(row)), variantLabel),
     signupVariants: grouped(signups.filter(row => variantLabel(row)), variantLabel),
+    applyVariants: grouped(applyClicks.filter(row => variantLabel(row)), variantLabel),
+    applySources: grouped(applyClicks, sourceLabel),
+    dailyApply,
     sites: (['美國', '英國'] as const).map(label => ({
       label,
       visits: visits.filter(row => (isUk(row, eventPath(row)) ? '英國' : '美國') === label).length,
@@ -440,11 +473,11 @@ export function buildUs3Report(input: { days: number; since: string; now?: numbe
   };
 }
 
-function emptyUs3Report(days: number, since: string, unavailable: boolean): Us3Report {
-  return buildUs3Report({ days, since, rows: [], unavailable });
+function emptyUs3Report(days: number, since: string, unavailable: boolean, site: Us3Site): Us3Report {
+  return buildUs3Report({ days, since, rows: [], unavailable, site });
 }
 
-export async function loadUs3Report(days: number, now = Date.now()): Promise<Us3Report> {
+export async function loadUs3Report(days: number, now = Date.now(), site: Us3Site = 'all'): Promise<Us3Report> {
   const since = new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
   try {
     await ensureUs3Tables();
@@ -457,9 +490,9 @@ export async function loadUs3Report(days: number, now = Date.now()): Promise<Us3
       [since],
     );
     const capped = rows.length > 20000;
-    return buildUs3Report({ days, since, now, rows: (capped ? rows.slice(0, 20000) : rows) as Us3EventRow[], capped });
+    return buildUs3Report({ days, since, now, rows: (capped ? rows.slice(0, 20000) : rows) as Us3EventRow[], capped, site });
   } catch {
     console.error('us3 report unavailable');
-    return emptyUs3Report(days, since, true);
+    return emptyUs3Report(days, since, true, site);
   }
 }

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default async function Us3AdminPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   if (!(await isAdminAuthenticated())) redirect('/admin');
   const params = await searchParams;
-  const report = await loadUs3Report(us3RangeDays(params.range));
+  const report = await loadUs3Report(us3RangeDays(params.range), Date.now(), 'us');
   return (
     <AdminShell current="traffic" project="us3">
       <Us3Dashboard report={report} />
