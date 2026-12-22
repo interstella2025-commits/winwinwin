@@ -14,7 +14,7 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
         <div>
           <p className="admin-eyebrow">美國三校</p>
           <h1>流量與報名</h1>
-          <p>進站、實體說明會報名與名單。</p>
+          <p>進站、實體說明會報名與名單。只算美國站，英國站在「英國」那一頁。</p>
           <p className="analytics-period-caption">統計期間：{report.periodCaption}（台北時間）</p>
         </div>
         <nav className="analytics-range" aria-label="統計區間">
@@ -92,6 +92,7 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
         </div>
       </section>
 
+      {report.site === 'all' ? (
       <section className="admin-panel">
         <div className="admin-section-heading">
           <div><h2>美國與英國</h2><p>英國劍橋現在掛在 uk2027。那邊的首頁與 /en/ 算劍橋頁，不跟美國站混在一起。</p></div>
@@ -115,6 +116,7 @@ export default function Us3Dashboard({ report }: { report: Us3Report }) {
           </table>
         </div>
       </section>
+      ) : null}
 
       <section className="analytics-depth-grid">
         <div className="admin-panel analytics-funnel-panel">
